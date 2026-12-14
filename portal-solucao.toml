@@ -1,0 +1,67 @@
+# Manifesto sugerido para o Portal de Soluções LOG20.
+# A porta pública (porta_host) é definida pelo assistente "Nova solução" (R4).
+id = "vistoria-frota"
+nome = "Vistoria da Frota"
+resumo = "Vistorias de veículos com fotos obrigatórias, avarias e histórico."
+categoria = "Operação"
+versao = "1.0.0"
+responsavel = "Operações LOG20"
+segredos = ["SESSION_SECRET"]
+
+[build]
+repositorio = "https://github.com/ProjetoLog20/vistoria-frota.git"
+ref = "main"
+
+[execucao]
+porta_container = 8080
+caminho_saude = "/api/health"
+antes_de_iniciar = ["node", "scripts/migrate.js"]
+
+[execucao.ambiente]
+NODE_ENV = "production"
+TZ = "America/Sao_Paulo"
+
+[execucao.volumes]
+uploads = "/app/uploads"
+
+[banco]
+tipo = "postgres"
+
+[banco.configuracoes]
+DATABASE_URL = "{db_url}?sslmode=disable"
+
+[[configuracoes]]
+nome = "DATABASE_URL"
+rotulo = "Banco PostgreSQL"
+tipo = "segredo"
+ajuda = "Preenchido pelo portal com o banco do servidor no primeiro início."
+
+[[configuracoes]]
+nome = "ADMIN_INICIAL_LOGIN"
+rotulo = "Login do primeiro administrador"
+tipo = "texto"
+obrigatoria = true
+ajuda = "Criado na primeira inicialização, só se ainda não existir. Ex.: admin"
+
+[[configuracoes]]
+nome = "ADMIN_INICIAL_NOME"
+rotulo = "Nome do primeiro administrador"
+tipo = "texto"
+ajuda = "Nome exibido no sistema."
+
+[[configuracoes]]
+nome = "ADMIN_INICIAL_SENHA"
+rotulo = "Senha temporária do primeiro administrador"
+tipo = "segredo"
+obrigatoria = true
+ajuda = "Mínimo de 8 caracteres. O sistema exige a troca no primeiro acesso."
+
+[[configuracoes]]
+nome = "COOKIE_SEGURO"
+rotulo = "Acesso somente por HTTPS"
+tipo = "booleano"
+ajuda = "Ligue só se o endereço do sistema for exclusivamente HTTPS."
+
+[recursos]
+memoria = "512m"
+cpus = 0.5
