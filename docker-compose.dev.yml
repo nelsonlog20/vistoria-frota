@@ -1,0 +1,67 @@
+# Ambiente local igual ao do Portal LOG20 (só para desenvolvimento e teste; o portal não usa este arquivo).
+#
+# - PostgreSQL 17, acessível pelo nome log20-postgres, como no servidor.
+# - Banco vistoria_frota e usuário app_vistoria_frota (dono do banco, NÃO superusuário), criados
+#   pelos mesmos comandos que o portal usa (marketplace/banco.py). Assim, qualquer dependência
+#   de superusuário aparece aqui antes de chegar ao portal (R5).
+# - O sistema roda pela mesma imagem do Dockerfile, com DB_HOST, DB_NAME... como o portal preenche.
+#
+# Uso:  cp .env.example .env   (preencha SESSION_SECRET e ADMIN_INICIAL_SENHA)
+#       docker compose -f docker-compose.dev.yml up --build
+#       http://<ip-da-máquina>:8080
+# Rede e nomes próprios (vistoria-frota-dev): não interfere no log20-postgres.
+# O PostgreSQL daqui aceita conexões sem senha (trust) e só abre a porta em 127.0.0.1:
+# use apenas na máquina de desenvolvimento, nunca em servidor.
+name: vistoria-frota-dev
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+      TZ: America/Sao_Paulo
+    volumes:
+      - pg-dados:/var/lib/postgresql/data
+      - ./dev/postgres-init.sh:/docker-entrypoint-initdb.d/10-banco-da-solucao.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      rede:
+        aliases: [log20-postgres]
+    # Só para `npm start` fora do container; aberta apenas nesta máquina
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Mesmas variáveis que o portal preenche (sem senha: PostgreSQL local em modo trust)
+      DB_HOST: log20-postgres
+      DB_PORT: "5432"
+      DB_NAME: vistoria_frota
+      DB_USER: app_vistoria_frota
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET no .env}
+      ADMIN_INICIAL_LOGIN: ${ADMIN_INICIAL_LOGIN:-admin}
+      ADMIN_INICIAL_NOME: ${ADMIN_INICIAL_NOME:-Administrador}
+      ADMIN_INICIAL_SENHA: ${ADMIN_INICIAL_SENHA:?defina ADMIN_INICIAL_SENHA no .env}
+      COOKIE_SEGURO: ${COOKIE_SEGURO:-false}
+      TZ: America/Sao_Paulo
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/app/uploads
+    networks: [rede]
+
+networks:
+  rede:
+    name: vistoria-frota-dev
+
+volumes:
+  pg-dados:
+  uploads:

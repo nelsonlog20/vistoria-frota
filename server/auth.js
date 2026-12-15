@@ -62,19 +62,34 @@ export const exigirPerfil = minimo => (req, res, next) => {
   res.status(403).json({ erro: 'Seu perfil não tem permissão para esta ação.' });
 };
 
-// Limite simples de tentativas de login (por IP + login)
+// Limite de tentativas de login, em memória: 10 erros por IP + login e 30 por IP (qualquer login)
+// em 15 minutos. Com login_portal = false o sistema fica aberto na rede e este login é a única
+// barreira; o limite por IP impede testar muitos logins diferentes a partir do mesmo aparelho.
+const JANELA_MS = 15 * 60 * 1000;
+const MAX_CHAVES = 10_000;
+const MAX_POR_LOGIN = 10;
+const MAX_POR_IP = 30;
 const tentativas = new Map();
-function bloqueado(chave) {
+function bloqueado(chave, limite = MAX_POR_LOGIN) {
   const t = tentativas.get(chave);
   if (!t) return false;
-  if (Date.now() - t.inicio > 15 * 60 * 1000) { tentativas.delete(chave); return false; }
-  return t.n >= 10;
+  if (Date.now() - t.inicio > JANELA_MS) { tentativas.delete(chave); return false; }
+  return t.n >= limite;
 }
 function falhou(chave) {
   const t = tentativas.get(chave);
-  if (!t || Date.now() - t.inicio > 15 * 60 * 1000) tentativas.set(chave, { n: 1, inicio: Date.now() });
-  else t.n++;
+  if (!t || Date.now() - t.inicio > JANELA_MS) {
+    tentativas.delete(chave);
+    // Teto de memória: descarta a chave mais antiga (o Map mantém a ordem de inserção)
+    if (tentativas.size >= MAX_CHAVES) tentativas.delete(tentativas.keys().next().value);
+    tentativas.set(chave, { n: 1, inicio: Date.now() });
+  } else t.n++;
 }
+// Remove as janelas vencidas periodicamente, para a tabela não crescer sem limite
+setInterval(() => {
+  const limite = Date.now() - JANELA_MS;
+  for (const [chave, t] of tentativas) if (t.inicio < limite) tentativas.delete(chave);
+}, JANELA_MS).unref();
 
 export const rotasAuth = express.Router();
 
@@ -83,11 +98,16 @@ rotasAuth.post('/login', async (req, res, next) => {
     const login = String(req.body?.login || '').trim().toLowerCase();
     const senha = String(req.body?.senha || '');
     const chave = `${req.ip}|${login}`;
-    if (bloqueado(chave)) return res.status(429).json({ erro: 'Muitas tentativas. Aguarde 15 minutos.' });
+    const chaveIp = `ip|${req.ip}`;
+    if (bloqueado(chave) || bloqueado(chaveIp, MAX_POR_IP)) {
+      return res.status(429).json({ erro: 'Muitas tentativas. Aguarde 15 minutos.' });
+    }
     const { rows } = await query('SELECT * FROM usuarios WHERE login = $1', [login]);
     const u = rows[0];
     if (!u || !u.ativo || !(await bcrypt.compare(senha, u.senha_hash))) {
       falhou(chave);
+      falhou(chaveIp);
+      if (bloqueado(chaveIp, MAX_POR_IP)) console.error(`Login: IP ${req.ip} bloqueado por 15 minutos após ${MAX_POR_IP} tentativas erradas`);
       return res.status(401).json({ erro: 'Login ou senha incorretos.' });
     }
     tentativas.delete(chave);
@@ -99,8 +119,13 @@ rotasAuth.post('/login', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Critério de pronto (R14): sem login, toda rota de /api, exceto saúde e login, responde 401
 rotasAuth.post('/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  const conectado = Boolean(req.usuario);
+  req.session.destroy(() => {
+    if (!conectado) return res.status(401).json({ erro: 'Não conectado.' });
+    res.json({ ok: true });
+  });
 });
 
 rotasAuth.get('/me', (req, res) => {

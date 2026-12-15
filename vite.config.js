@@ -4,5 +4,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   root: 'web',
   build: { outDir: '../dist', emptyOutDir: true },
-  server: { proxy: { '/api': process.env.API_DEV || 'http://127.0.0.1:8080' } },
+  // Só desenvolvimento (npm run dev:web): a API roda localmente na porta padrão
+  server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
 });

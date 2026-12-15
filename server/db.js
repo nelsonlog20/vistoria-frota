@@ -1,17 +1,25 @@
-// Conexão com o PostgreSQL do servidor (R5): DATABASE_URL, pool máx. 8, SSL só com sslmode=require
+// Pool de conexões com o PostgreSQL do servidor (R5): pool máx. 8, SSL só com sslmode=require.
+// De onde vem a conexão (DATABASE_URL ou DB_*): ver server/conexao.js.
 import pg from 'pg';
+import { configConexao, descreverConexao, MSG_SEM_BANCO } from './conexao.js';
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL não configurada.');
+let conexao;
+try { conexao = configConexao(); } catch (e) { console.error(e.message); process.exit(1); }
+if (!conexao) {
+  console.error(MSG_SEM_BANCO);
   process.exit(1);
 }
-
-const url = new URL(process.env.DATABASE_URL);
+console.log(`Banco: ${descreverConexao(conexao)}`);
 
 export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: url.searchParams.get('sslmode') === 'require' ? { rejectUnauthorized: false } : false,
+  ...conexao,
   max: 8,
+  // R12: com o banco travado, /api/health responde 503 em até ~2,5 s em vez de ficar pendurada
+  connectionTimeoutMillis: 2500,
+  // Devolve conexões ociosas: o PostgreSQL do portal é dividido entre todas as soluções
+  idleTimeoutMillis: 30_000,
+  // Identifica as conexões no pgAdmin do portal (pg_stat_activity)
+  application_name: 'vistoria-frota',
 });
 
 pool.on('error', e => console.error('Erro no pool do banco:', e.message));

@@ -3,7 +3,7 @@ import { estado } from '../estado.js';
 import { lerRascunho, salvarRascunho, apagarRascunho, enviarVistoria } from '../local.js';
 import {
   html, render, $, $$, avisar, dataHora, km, normalizarPlaca, placaValida, formatarPlaca, uuid,
-  comprimirFoto, tirarFoto, urlDoBlob, abrirModal, PECAS, PROBLEMAS, TIPOS, FOTOS,
+  comprimirFoto, tirarFoto, urlDoBlob, abrirModal, confirmar, PECAS, PROBLEMAS, TIPOS, FOTOS,
 } from '../util.js';
 
 const ETAPAS = ['Placa', 'Veículo', 'Fotos', 'Avarias'];
@@ -165,27 +165,51 @@ export async function telaNova(el) {
       <div class="wizard-actions"><button class="secondary" data-voltar type="button">← Voltar</button><button id="salvar" class="primary large" type="button">Salvar vistoria</button></div>`;
   }
 
+  // A avaria em preenchimento fica no rascunho (r.avaria_pendente) desde o primeiro toque.
+  // Ao abrir a câmera, o Android pode encerrar o app por falta de memória; quando a página volta,
+  // a janela reabre com a foto e os campos já preenchidos.
   function modalAvaria() {
-    let foto = null;
+    const p = (r.avaria_pendente ||= { peca: PECAS[0], problema: PROBLEMAS[0], observacao: '', blob: null, tirada_em: null });
+    salvar();
+    const quadroFoto = () => (p.blob
+      ? html`<img class="photo-preview" src="${urlDoBlob(p.blob)}" alt=""><span class="photo-info"><b>Foto da avaria</b><small>✓ Capturada — toque para refazer</small></span>`
+      : html`<span class="photo-preview vazio">📷</span><span class="photo-info"><b>Foto da avaria *</b><small>Toque para fotografar</small></span>`);
+    let adicionada = false;
     abrirModal(html`
       <div class="section-heading"><h2>Registrar avaria</h2><button class="icon-button" data-fechar type="button" aria-label="Fechar">✕</button></div>
-      <label>Área / peça<select id="av-peca">${PECAS.map(p => html`<option>${p}</option>`)}</select></label>
-      <label>Problema<select id="av-problema">${PROBLEMAS.map(p => html`<option>${p}</option>`)}</select></label>
-      <label>Observações<textarea id="av-obs" rows="2" placeholder="Descreva a avaria (opcional)"></textarea></label>
-      <button class="photo-card largura-total" id="av-foto" type="button"><span class="photo-preview vazio">📷</span><span class="photo-info"><b>Foto da avaria *</b><small>Toque para fotografar</small></span></button>
+      <label>Área / peça<select id="av-peca">${PECAS.map(x => html`<option ${x === p.peca ? 'selected' : ''}>${x}</option>`)}</select></label>
+      <label>Problema<select id="av-problema">${PROBLEMAS.map(x => html`<option ${x === p.problema ? 'selected' : ''}>${x}</option>`)}</select></label>
+      <label>Observações<textarea id="av-obs" rows="2" placeholder="Descreva a avaria (opcional)">${p.observacao}</textarea></label>
+      <button class="photo-card largura-total ${p.blob ? 'ok' : ''}" id="av-foto" type="button">${quadroFoto()}</button>
       <div class="modal-actions"><button class="secondary" data-fechar type="button">Cancelar</button><button class="primary" id="av-ok" type="button">Adicionar</button></div>`,
     (card, fechar) => {
+      const guardarCampos = () => {
+        p.peca = $('#av-peca', card).value; p.problema = $('#av-problema', card).value; p.observacao = $('#av-obs', card).value;
+        salvar();
+      };
+      ['#av-peca', '#av-problema', '#av-obs'].forEach(s => $(s, card).addEventListener(s === '#av-obs' ? 'input' : 'change', guardarCampos));
       $('#av-foto', card).onclick = async () => {
         const arq = await tirarFoto();
         if (!arq) return;
-        try { foto = await comprimirFoto(arq); } catch (e) { avisar(e.message); return; }
-        render($('#av-foto', card), html`<img class="photo-preview" src="${urlDoBlob(foto)}" alt=""><span class="photo-info"><b>Foto da avaria</b><small>✓ Capturada — toque para refazer</small></span>`);
+        try { p.blob = await comprimirFoto(arq); p.tirada_em = new Date().toISOString(); } catch (e) { avisar(e.message); return; }
+        await salvar();
+        $('#av-foto', card).classList.add('ok');
+        render($('#av-foto', card), quadroFoto());
       };
       $('#av-ok', card).onclick = () => {
-        if (!foto) { avisar('É obrigatório fotografar a avaria.'); return; }
-        r.avarias.push({ peca: $('#av-peca', card).value, problema: $('#av-problema', card).value, observacao: $('#av-obs', card).value.trim(), blob: foto, tirada_em: new Date().toISOString() });
-        salvar(); fechar(); desenhar();
+        guardarCampos();
+        if (!p.blob) { avisar('É obrigatório fotografar a avaria.'); return; }
+        r.avarias.push({ peca: p.peca, problema: p.problema, observacao: p.observacao.trim(), blob: p.blob, tirada_em: p.tirada_em });
+        adicionada = true;
+        fechar();
       };
+    },
+    // Ao fechar (Adicionar, Cancelar, ✕ ou botão voltar), a avaria deixa de estar "em preenchimento"
+    () => {
+      if (!adicionada && p.blob) avisar('Avaria descartada.');
+      delete r.avaria_pendente;
+      salvar();
+      desenhar();
     });
   }
 
@@ -226,8 +250,12 @@ export async function telaNova(el) {
       const n = Number.parseInt(String(r.hodometro).replace(/\D/g, ''), 10);
       if (!Number.isFinite(n)) { avisar('Informe o hodômetro (km).'); $('#hodometro').focus(); return; }
       r.hodometro = String(n);
-      if (r.ultima && n < r.ultima.hodometro && !confirm(`O hodômetro informado (${km(n)}) é menor que o da última vistoria (${km(r.ultima.hodometro)}). Confirma?`)) return;
-      if (r.ultima && n - r.ultima.hodometro > 50000 && !confirm(`Diferença de ${km(n - r.ultima.hodometro)} desde a última vistoria. Confirma o valor?`)) return;
+      if (r.ultima && n < r.ultima.hodometro && !(await confirmar(
+        `O hodômetro informado (${km(n)}) é menor que o da última vistoria (${km(r.ultima.hodometro)}).`,
+        { titulo: 'Confira o hodômetro', ok: 'O valor está certo', cancelar: 'Corrigir' }))) return;
+      if (r.ultima && n - r.ultima.hodometro > 50000 && !(await confirmar(
+        `Diferença de ${km(n - r.ultima.hodometro)} desde a última vistoria.`,
+        { titulo: 'Confira o hodômetro', ok: 'O valor está certo', cancelar: 'Corrigir' }))) return;
     } else if (r.etapa === 3) {
       if (FOTOS.some(([k]) => !r.fotos[k])) { avisar('Capture as quatro fotografias obrigatórias.'); return; }
     }
@@ -256,7 +284,7 @@ export async function telaNova(el) {
     $('#avancar')?.addEventListener('click', avancar);
     $('[data-voltar]')?.addEventListener('click', () => { r.etapa--; salvar(); desenhar(); });
     $('#descartar')?.addEventListener('click', async () => {
-      if (!confirm('Descartar esta vistoria e começar outra? As fotos tiradas serão perdidas.')) return;
+      if (!(await confirmar('As fotos tiradas serão perdidas.', { titulo: 'Descartar esta vistoria?', ok: 'Descartar', perigo: true }))) return;
       await apagarRascunho(estado.usuario.id); r = novoRascunho(); desenhar();
     });
     $$('[data-foto]').forEach(b => b.addEventListener('click', async () => {
@@ -270,8 +298,8 @@ export async function telaNova(el) {
     $$('[data-conferir]').forEach(b => b.addEventListener('click', () => {
       r.conferidas[b.dataset.conferir] = b.dataset.valor; salvar(); desenhar();
     }));
-    $$('[data-remover]').forEach(b => b.addEventListener('click', () => {
-      if (!confirm('Excluir esta avaria da vistoria?')) return;
+    $$('[data-remover]').forEach(b => b.addEventListener('click', async () => {
+      if (!(await confirmar('A foto e os dados desta avaria serão removidos da vistoria.', { titulo: 'Excluir esta avaria?', ok: 'Excluir', perigo: true }))) return;
       r.avarias.splice(Number(b.dataset.remover), 1); salvar(); desenhar();
     }));
     $('#add-avaria')?.addEventListener('click', modalAvaria);
@@ -280,4 +308,6 @@ export async function telaNova(el) {
 
   if (r.etapa > 1 && r.placa) avisar('Vistoria em andamento recuperada.');
   desenhar();
+  // Página recarregada com uma avaria em preenchimento (ex.: o Android encerrou o app na câmera)
+  if (r.etapa === 4 && r.avaria_pendente) modalAvaria();
 }

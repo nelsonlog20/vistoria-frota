@@ -41,6 +41,16 @@ Feito no padrão do Portal de Soluções LOG20: Node.js 22 + Express, PostgreSQL
 
 O administrador é criado só se o login ainda não existir. Reiniciar o sistema não o recria nem altera a senha.
 
+## Acesso sem o login do portal
+
+O manifesto usa `login_portal = false`: o endereço do sistema abre direto, sem o login do portal, e quem pede login é o próprio sistema (como na Central do Colaborador). Assim, vistoriadores entram pelo app Android sem ter conta no portal.
+
+- O Caddy continua sendo a entrada (é a única porta aberta no servidor), mas não consulta o portal. A sessão do portal não chega ao sistema e o cabeçalho `X-Portal-Usuario` é removido.
+- O login do sistema passa a ser a única barreira. Senhas com bcrypt, troca obrigatória da senha temporária e limite de tentativas: 10 erros por IP + login e 30 por IP em 15 minutos (o bloqueio dura 15 minutos e aparece no log).
+- Na tela **Acessos** do portal, a liberação só decide quem vê o atalho em **Meus sistemas**.
+- Exige aprovação do administrador do portal. O assistente **Nova solução** não grava essa opção: ela vale quando o manifesto é publicado pelo Git, em `solucoes/vistoria-frota/` do repositório do portal.
+- Aparelhos atrás do mesmo IP público (por exemplo, o Wi-Fi de um pátio acessando pela internet) dividem o limite de 30 tentativas por IP.
+
 ## Planilha da frota
 
 Use a aba `Veiculos` (ou a primeira aba), com cabeçalho na primeira linha. A coluna **Placa** é obrigatória. Colunas reconhecidas (com ou sem acento, maiúsculas ou minúsculas): `Placa`, `Marca`, `Modelo`, `Ano_Modelo`, `Tipo_Veiculo`, `Unidade`, `Numero_Frota`. Só o formato `.xlsx` é aceito: um arquivo `.xls` precisa ser salvo como `.xlsx` no Excel antes.
@@ -53,7 +63,8 @@ Estão todas em [`.env.example`](.env.example):
 
 | Variável | Uso |
 |---|---|
-| `DATABASE_URL` | PostgreSQL. SSL só com `sslmode=require` (R5). Preenchida pelo portal |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL do servidor, sem SSL. Preenchidas pelo portal |
+| `DATABASE_URL` | Opcional: outro banco, por string de conexão. Tem prioridade sobre `DB_*`. SSL só com `sslmode=require` |
 | `SESSION_SECRET` | Segredo da sessão. Gerado pelo portal (`segredos`) |
 | `ADMIN_INICIAL_LOGIN`, `ADMIN_INICIAL_NOME`, `ADMIN_INICIAL_SENHA` | Primeiro administrador |
 | `PORT` | Porta interna (padrão 8080) |
@@ -61,11 +72,32 @@ Estão todas em [`.env.example`](.env.example):
 | `COOKIE_SEGURO` | `true` só se o acesso for exclusivamente por HTTPS |
 | `TZ` | `America/Sao_Paulo` |
 
+## Banco de dados: PostgreSQL do portal (R5)
+
+O sistema usa o PostgreSQL 17 do servidor do portal (container `log20-postgres`). Nada precisa ser criado à mão:
+
+1. No assistente **Nova solução**, marque **usar o banco do servidor** (ou use `[banco]` no manifesto). No primeiro início, o portal cria o banco `vistoria_frota` e o usuário `app_vistoria_frota`, dono do banco e **sem superusuário**, com senha aleatória.
+2. O portal preenche `DB_HOST` (`log20-postgres`), `DB_PORT` (`5432`), `DB_NAME`, `DB_USER` e `DB_PASSWORD`. A conexão não usa SSL porque não sai da rede interna do Docker.
+3. A cada início, `scripts/migrate.js` aplica as migrações novas (R6), primeiro em `antes_de_iniciar` e depois no início do container. Uma trava no banco (`pg_advisory_lock`) impede execuções simultâneas.
+4. O banco e o volume `uploads` entram no backup diário do portal.
+
+Para usar outro banco, preencha `DATABASE_URL` nas configurações da solução (com `?sslmode=require` se ele exigir SSL). Ela tem prioridade sobre `DB_*`, e o portal não sobrescreve valores já preenchidos. O log de início mostra qual conexão está em uso, sem a senha.
+
+**Exceção à R5.** A R5 pede `DATABASE_URL`, mas o assistente do portal só oferece o banco do servidor para projetos com Dockerfile quando a conexão vem em variáveis separadas. Por isso o sistema lê `DB_*` e aceita `DATABASE_URL` como alternativa (decisão do responsável em 15/12/2026; código em `server/conexao.js`).
+
+Conexões: pool de no máximo 8, tempo limite de 2,5 s para conectar e `application_name = vistoria-frota`, que identifica as conexões no pgAdmin do portal.
+
+## Uso no aplicativo Android (WebView)
+
+O sistema é usado principalmente dentro de um WebView Android. O código web já está ajustado para isso (janelas próprias no lugar de `confirm()`, botão voltar, fotos reduzidas na decodificação, rascunho que sobrevive ao Android encerrar o app). O aplicativo precisa cumprir o checklist em [docs/webview-android.md](docs/webview-android.md): sem ele, a câmera e o download do PDF não funcionam.
+
 ## Arquitetura
 
 ```
 server/index.js        Express: segurança HTTP, sessão, /api, serve o frontend de dist/
+server/conexao.js      De onde vem a conexão com o banco (DATABASE_URL ou DB_*)
 server/auth.js         Login próprio, perfis, primeiro administrador
+server/origem.js       Recusa POST/PUT/DELETE vindos de outra origem (outros sistemas do portal)
 server/routes/*.js     Veículos, vistorias/fotos, usuários
 server/pdf.js          Relatório PDF (pdfkit)
 migrations/*.sql       Estrutura do banco (aplicada na inicialização)
@@ -77,31 +109,27 @@ docs/portal-solucao.toml  Manifesto sugerido para o portal
 - Fotos em `/app/uploads/vistorias/AAAA/MM/<uuid>.jpg` (R10). O banco guarda só o caminho e os metadados. O nome do arquivo enviado nunca é usado.
 - Sessão no PostgreSQL (tabela `sessao`), cookie `vistoria-frota_sessao` (R11).
 - `GET /api/health` responde sem login (R12). Todas as outras rotas de `/api` exigem login, exceto o próprio login.
+- Toda resposta de `/api` leva o cabeçalho `X-Vistoria-Frota: 1`. Um 401/403 sem ele veio do portal (sessão do portal vencida ou acesso retirado), e o frontend recarrega a página para o portal mostrar o login dele. Com `login_portal = false` o portal não responde por esses pedidos, e a proteção só entra em ação se a solução voltar a exigir o login do portal.
+- POST, PUT e DELETE só são aceitos quando o cabeçalho `Origin` é o do próprio sistema. Os sistemas do portal ficam no mesmo endereço, mudando só a porta, e o cookie `sameSite` não os separa.
 
 ## Teste local com PostgreSQL 17
 
-```bash
-docker run -d --name pg-dev -e POSTGRES_PASSWORD=dev -p 5432:5432 postgres:17
-docker exec pg-dev psql -U postgres -c "CREATE ROLE app_vistoria_frota LOGIN PASSWORD 'dev'"
-docker exec pg-dev psql -U postgres -c "CREATE DATABASE vistoria_frota OWNER app_vistoria_frota ENCODING 'UTF8' TEMPLATE template0"
-
-cp .env.example .env   # ajuste DATABASE_URL para o banco acima e defina as senhas
-```
-
-**Pelo container (igual ao portal):**
+O `docker-compose.dev.yml` reproduz o servidor do portal: sobe um PostgreSQL 17 com o nome `log20-postgres`, cria o banco `vistoria_frota` e o usuário `app_vistoria_frota` (sem superusuário) pelos mesmos comandos do portal e roda o sistema pela imagem do Dockerfile.
 
 ```bash
-docker build -t vistoria-frota .
-docker run --rm -p 8080:8080 --env-file .env --add-host=host.docker.internal:host-gateway \
-  -e DATABASE_URL="postgresql://app_vistoria_frota:dev@host.docker.internal:5432/vistoria_frota?sslmode=disable" \
-  -v vistoria-uploads:/app/uploads vistoria-frota
+cp .env.example .env   # preencha SESSION_SECRET e ADMIN_INICIAL_SENHA
+docker compose -f docker-compose.dev.yml up --build     # http://<ip-da-máquina>:8080
+docker compose -f docker-compose.dev.yml down -v        # apaga o banco e as fotos de teste
 ```
 
-**Desenvolvimento (sem container):**
+O PostgreSQL de desenvolvimento aceita conexões sem senha (`trust`) e só fica acessível nesta máquina (`127.0.0.1:5432`). Não use esse arquivo em servidor.
+
+**Desenvolvimento sem container** (com o PostgreSQL do compose no ar: `docker compose -f docker-compose.dev.yml up -d postgres`):
 
 ```bash
 npm ci
 set -a; . ./.env; set +a
+export DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=vistoria_frota DB_USER=app_vistoria_frota
 export UPLOAD_DIR=./uploads
 npm run migrate && npm run build && npm start      # http://<ip-da-máquina>:8080
 ```
