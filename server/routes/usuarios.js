@@ -38,6 +38,8 @@ rotasUsuarios.post('/', async (req, res, next) => {
 
 rotasUsuarios.put('/:id', async (req, res, next) => {
   try {
+    // Id fora do formato (ex.: /api/usuarios/abc) é "não encontrado", não erro interno do banco
+    if (!/^\d{1,9}$/.test(req.params.id)) return res.status(404).json({ erro: 'Usuário não encontrado.' });
     const id = Number(req.params.id);
     const b = req.body || {};
     const atual = (await query('SELECT * FROM usuarios WHERE id = $1', [id])).rows[0];

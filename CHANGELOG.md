@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Não publicado (branch `desenvolvimento`)
+
+- `PUT /api/usuarios/:id` com id fora do formato numérico passa a responder 404 em vez de erro interno (500).
+
 ## 1.1.0 — uso em WebView Android, segurança e banco do portal
 
 Versão compatível com a 1.0.0: **sem migração nova de banco**. Instalação que já usa `DATABASE_URL` continua funcionando; basta **Atualizar** a solução. Instalação nova pelo assistente: marque **usar o banco do servidor**.
