@@ -4,6 +4,11 @@
 
 Versão compatível com a 1.0.0: **sem migração nova de banco**. Instalação que já usa `DATABASE_URL` continua funcionando; basta **Atualizar** a solução. Instalação nova pelo assistente: marque **usar o banco do servidor**.
 
+### Acesso sem o login do portal
+
+- Manifesto com `login_portal = false`: o endereço abre direto e quem pede login é o próprio sistema, como na Central do Colaborador. Vistoriadores usam o app Android sem conta no portal. Exige aprovação do administrador do portal e vale para o manifesto publicado pelo Git (`solucoes/vistoria-frota/` do portal); o assistente **Nova solução** não grava essa opção.
+- Limite de tentativas de login por IP (30 erros em 15 minutos, qualquer login), além do limite por IP + login, porque o login do sistema passa a ser a única barreira. O bloqueio é registrado no log.
+
 ### Segurança
 
 - **Pedidos de outra origem são recusados** (`server/origem.js`). POST, PUT e DELETE em `/api` só são aceitos quando o cabeçalho `Origin` é o do próprio sistema. Todos os sistemas do portal ficam no mesmo endereço, mudando só a porta; para o navegador eles são o "mesmo site", e o cookie `sameSite=lax` não impedia que a página de outro sistema criasse vistorias ou importasse a planilha (inclusive inativando veículos) com a sessão de quem estava logado. Pedidos recusados são registrados no log.
@@ -45,7 +50,7 @@ Versão compatível com a 1.0.0: **sem migração nova de banco**. Instalação 
 |---|---|
 | `server/index.js` | Cabeçalho `X-Vistoria-Frota`, checagem de origem, limpeza de temporários |
 | `server/origem.js` | Novo: checagem de origem |
-| `server/auth.js` | Logout 401 sem login; limpeza e teto das tentativas de login |
+| `server/auth.js` | Logout 401 sem login; limpeza e teto das tentativas de login; limite por IP |
 | `server/conexao.js` | Novo: conexão por `DATABASE_URL` ou `DB_*` |
 | `server/db.js` | Usa `server/conexao.js`; tempos limite do pool, `application_name` |
 | `server/util.js` | `limparTemporarios()` |
@@ -56,7 +61,7 @@ Versão compatível com a 1.0.0: **sem migração nova de banco**. Instalação 
 | `web/src/views/nova.js` | `confirmar()`, avaria em preenchimento no rascunho |
 | `web/src/views/historico.js`, `web/src/views/frota.js` | `confirmar()` |
 | `web/src/styles.css` | `dvh`, margens seguras, fonte grande, estilo da confirmação |
-| `docs/portal-solucao.toml` | Versão 1.1.0, descrição, `padrao` em `COOKIE_SEGURO` |
+| `docs/portal-solucao.toml` | Versão 1.1.0, descrição, banco por `DB_*`, `login_portal = false`, `padrao` em `COOKIE_SEGURO` |
 | `docker-compose.dev.yml`, `dev/postgres-init.sh`, `.gitattributes` | Novos: ambiente local igual ao do portal |
 | `.env.example`, `vite.config.js`, `package.json`, `README.md` | Comentários do banco, proxy de desenvolvimento, versão 1.1.0, documentação |
 

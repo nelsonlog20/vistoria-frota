@@ -41,6 +41,16 @@ Feito no padrão do Portal de Soluções LOG20: Node.js 22 + Express, PostgreSQL
 
 O administrador é criado só se o login ainda não existir. Reiniciar o sistema não o recria nem altera a senha.
 
+## Acesso sem o login do portal
+
+O manifesto usa `login_portal = false`: o endereço do sistema abre direto, sem o login do portal, e quem pede login é o próprio sistema (como na Central do Colaborador). Assim, vistoriadores entram pelo app Android sem ter conta no portal.
+
+- O Caddy continua sendo a entrada (é a única porta aberta no servidor), mas não consulta o portal. A sessão do portal não chega ao sistema e o cabeçalho `X-Portal-Usuario` é removido.
+- O login do sistema passa a ser a única barreira. Senhas com bcrypt, troca obrigatória da senha temporária e limite de tentativas: 10 erros por IP + login e 30 por IP em 15 minutos (o bloqueio dura 15 minutos e aparece no log).
+- Na tela **Acessos** do portal, a liberação só decide quem vê o atalho em **Meus sistemas**.
+- Exige aprovação do administrador do portal. O assistente **Nova solução** não grava essa opção: ela vale quando o manifesto é publicado pelo Git, em `solucoes/vistoria-frota/` do repositório do portal.
+- Aparelhos atrás do mesmo IP público (por exemplo, o Wi-Fi de um pátio acessando pela internet) dividem o limite de 30 tentativas por IP.
+
 ## Planilha da frota
 
 Use a aba `Veiculos` (ou a primeira aba), com cabeçalho na primeira linha. A coluna **Placa** é obrigatória. Colunas reconhecidas (com ou sem acento, maiúsculas ou minúsculas): `Placa`, `Marca`, `Modelo`, `Ano_Modelo`, `Tipo_Veiculo`, `Unidade`, `Numero_Frota`. Só o formato `.xlsx` é aceito: um arquivo `.xls` precisa ser salvo como `.xlsx` no Excel antes.
@@ -99,7 +109,7 @@ docs/portal-solucao.toml  Manifesto sugerido para o portal
 - Fotos em `/app/uploads/vistorias/AAAA/MM/<uuid>.jpg` (R10). O banco guarda só o caminho e os metadados. O nome do arquivo enviado nunca é usado.
 - Sessão no PostgreSQL (tabela `sessao`), cookie `vistoria-frota_sessao` (R11).
 - `GET /api/health` responde sem login (R12). Todas as outras rotas de `/api` exigem login, exceto o próprio login.
-- Toda resposta de `/api` leva o cabeçalho `X-Vistoria-Frota: 1`. Um 401/403 sem ele veio do portal (sessão do portal vencida ou acesso retirado), e o frontend recarrega a página para o portal mostrar o login dele.
+- Toda resposta de `/api` leva o cabeçalho `X-Vistoria-Frota: 1`. Um 401/403 sem ele veio do portal (sessão do portal vencida ou acesso retirado), e o frontend recarrega a página para o portal mostrar o login dele. Com `login_portal = false` o portal não responde por esses pedidos, e a proteção só entra em ação se a solução voltar a exigir o login do portal.
 - POST, PUT e DELETE só são aceitos quando o cabeçalho `Origin` é o do próprio sistema. Os sistemas do portal ficam no mesmo endereço, mudando só a porta, e o cookie `sameSite` não os separa.
 
 ## Teste local com PostgreSQL 17

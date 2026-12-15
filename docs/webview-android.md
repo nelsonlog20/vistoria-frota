@@ -4,6 +4,8 @@ Checklist para quem desenvolve o aplicativo Android que abre a Vistoria da Frota
 
 O endereço do sistema é `http://<IP-do-servidor>:<porta>`, definido na publicação pelo portal. Não fixe o endereço no código do app: leia-o de configuração.
 
+O sistema abre **sem o login do portal** (`login_portal = false` no manifesto): a primeira tela no app é o login do próprio sistema, e quem vistoria não precisa de conta no portal.
+
 ## Obrigatórios
 
 | # | O que o app faz | Sem isso |
@@ -13,9 +15,9 @@ O endereço do sistema é `http://<IP-do-servidor>:<porta>`, definido na publica
 | A3 | Pede a permissão `CAMERA` em tempo de execução antes de abrir a câmera | A câmera falha em silêncio |
 | A4 | Libera HTTP sem criptografia só para o servidor (`network_security_config` com `cleartextTrafficPermitted="true"` para o endereço do servidor) | No Android 9 ou mais novo, a página não carrega |
 | A5 | `settings.javaScriptEnabled = true` e `settings.domStorageEnabled = true` | O sistema não abre; o rascunho e a fila offline (IndexedDB) não funcionam |
-| A6 | Registra um `DownloadListener` que baixa pelo `DownloadManager` repassando os cookies: `addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url))` e o `User-Agent` do WebView | O botão **PDF** não faz nada (o WebView não exibe PDF). Sem os cookies, o arquivo baixado é a tela de login do portal |
+| A6 | Registra um `DownloadListener` que baixa pelo `DownloadManager` repassando os cookies: `addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url))` e o `User-Agent` do WebView | O botão **PDF** não faz nada (o WebView não exibe PDF). Sem os cookies, o sistema recusa o download (401) |
 | A7 | Chama `CookieManager.getInstance().flush()` em `onPause()` | Quando o Android encerra o app, a pessoa precisa entrar de novo no portal e no sistema |
-| A8 | Em `shouldOverrideUrlLoading`, mantém dentro do WebView os endereços do mesmo servidor (sistema e login do portal) | O login do portal abre no navegador externo e a sessão não volta para o app |
+| A8 | Em `shouldOverrideUrlLoading`, mantém dentro do WebView os endereços do sistema | Links do sistema abrem no navegador externo, sem a sessão do app |
 | A9 | Botão voltar: `if (webView.canGoBack()) webView.goBack() else` comportamento padrão | O voltar fecha o app no meio da vistoria. O sistema usa o histórico para trocar de tela e fechar janelas |
 | A10 | `android:windowSoftInputMode="adjustResize"` na Activity | O teclado cobre campos como hodômetro e observações |
 
@@ -31,10 +33,10 @@ O endereço do sistema é `http://<IP-do-servidor>:<porta>`, definido na publica
 ## Como testar
 
 1. Instalar com o endereço do sistema publicado no portal.
-2. Entrar no portal pelo app e depois no login do sistema.
+2. Abrir o app: a primeira tela deve ser o login do sistema (sem passar pelo login do portal).
 3. Fazer uma vistoria completa: 4 fotos, uma avaria nova com foto e o hodômetro menor que o anterior (precisa aparecer a janela de confirmação).
 4. Com a câmera aberta, forçar o encerramento do app (Opções do desenvolvedor → "Não manter atividades"). Ao voltar, a vistoria e a avaria em preenchimento devem continuar lá.
 5. Ligar o modo avião, salvar uma vistoria (fica na fila), desligar o modo avião e conferir o envio automático.
 6. Abrir o detalhe de uma vistoria e baixar o PDF.
 7. Usar o botão voltar com a foto ampliada aberta: deve fechar a foto, não sair da tela.
-8. Esperar a sessão do portal vencer: ao tocar em qualquer ação, o app deve ir para o login do portal, e não para o login do sistema.
+8. Sair pelo menu (**Sair**) ou esperar a sessão do sistema vencer (12 horas sem uso): ao tocar em qualquer ação, o app deve voltar ao login do sistema, e a vistoria em andamento deve continuar guardada.

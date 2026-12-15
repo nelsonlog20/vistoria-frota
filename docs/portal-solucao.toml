@@ -24,6 +24,12 @@ ref = "main"
 [execucao]
 porta_container = 8080
 caminho_saude = "/api/health"
+# Acesso direto: o endereço abre sem o login do portal (o Caddy repassa sem consultar o portal) e
+# quem pede login é o próprio sistema, como na Central do Colaborador. Vistoriadores usam o app
+# Android sem conta no portal. Em Acessos, a liberação só decide quem vê o atalho em Meus sistemas.
+# Exige aprovação do administrador do portal. O assistente "Nova solução" não grava esta opção:
+# vale quando o manifesto é publicado pelo Git (solucoes/vistoria-frota/ do portal).
+login_portal = false
 # Migrações no container temporário, antes de trocar o container (se falharem, a versão em uso
 # continua). O CMD do Dockerfile roda de novo; o script é idempotente e usa trava no banco.
 antes_de_iniciar = ["node", "scripts/migrate.js"]
