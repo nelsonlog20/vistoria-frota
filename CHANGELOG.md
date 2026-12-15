@@ -30,7 +30,8 @@ Versão compatível com a 1.0.0: **sem migração nova de banco** e sem configur
 
 ### Configuração e documentação
 
-- `.env.example`: novas variáveis só de desenvolvimento (`PG_DEV_SENHA`, `API_DEV`), conforme a R8.
+- Nenhuma variável nova: o proxy do Vite (só desenvolvimento) usa a porta padrão, e o PostgreSQL local do compose não usa senha. Assim o assistente **Nova solução** não oferece variáveis de desenvolvimento como configuração.
+- README sem senha em string de conexão (o assistente do portal apontava erro em `README.md`).
 - Fotos temporárias com mais de 1 hora (envios interrompidos) são apagadas no início e a cada hora, para não irem para o backup do volume `uploads`.
 - `.gitattributes`: scripts `.sh` sempre com fim de linha LF.
 - README: seções "Banco de dados: PostgreSQL do portal" e "Uso no aplicativo Android (WebView)", e teste local pelo `docker-compose.dev.yml`.
@@ -54,7 +55,7 @@ Versão compatível com a 1.0.0: **sem migração nova de banco** e sem configur
 | `web/src/styles.css` | `dvh`, margens seguras, fonte grande, estilo da confirmação |
 | `docs/portal-solucao.toml` | Versão 1.1.0, descrição, `padrao` em `COOKIE_SEGURO` |
 | `docker-compose.dev.yml`, `dev/postgres-init.sh`, `.gitattributes` | Novos: ambiente local igual ao do portal |
-| `.env.example`, `package.json`, `README.md` | Variáveis de desenvolvimento, versão 1.1.0, documentação |
+| `.env.example`, `vite.config.js`, `package.json`, `README.md` | Comentários do banco, proxy de desenvolvimento, versão 1.1.0, documentação |
 
 ### Como verificar antes de publicar (critério de pronto, R14)
 

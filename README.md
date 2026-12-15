@@ -60,8 +60,6 @@ Estão todas em [`.env.example`](.env.example):
 | `UPLOAD_DIR` | Pasta das fotos (padrão `/app/uploads`, que é o volume) |
 | `COOKIE_SEGURO` | `true` só se o acesso for exclusivamente por HTTPS |
 | `TZ` | `America/Sao_Paulo` |
-| `PG_DEV_SENHA` | Só desenvolvimento: senha do PostgreSQL local do `docker-compose.dev.yml` |
-| `API_DEV` | Só desenvolvimento: endereço da API para o proxy do Vite (`npm run dev:web`) |
 
 ## Banco de dados: PostgreSQL do portal (R5)
 
@@ -100,38 +98,22 @@ docs/portal-solucao.toml  Manifesto sugerido para o portal
 
 ## Teste local com PostgreSQL 17
 
-**Igual ao portal (recomendado):** o `docker-compose.dev.yml` sobe um PostgreSQL 17 com o nome `log20-postgres`, cria o banco e o usuário sem superusuário pelos mesmos comandos do portal e roda o sistema pela imagem do Dockerfile.
+O `docker-compose.dev.yml` reproduz o servidor do portal: sobe um PostgreSQL 17 com o nome `log20-postgres`, cria o banco `vistoria_frota` e o usuário `app_vistoria_frota` (sem superusuário) pelos mesmos comandos do portal e roda o sistema pela imagem do Dockerfile.
 
 ```bash
-cp .env.example .env   # preencha SESSION_SECRET, ADMIN_INICIAL_SENHA e PG_DEV_SENHA
+cp .env.example .env   # preencha SESSION_SECRET e ADMIN_INICIAL_SENHA
 docker compose -f docker-compose.dev.yml up --build     # http://<ip-da-máquina>:8080
 docker compose -f docker-compose.dev.yml down -v        # apaga o banco e as fotos de teste
 ```
 
-**Manual:**
+O PostgreSQL de desenvolvimento aceita conexões sem senha (`trust`) e só fica acessível nesta máquina (`127.0.0.1:5432`). Não use esse arquivo em servidor.
 
-```bash
-docker run -d --name pg-dev -e POSTGRES_PASSWORD=dev -p 5432:5432 postgres:17
-docker exec pg-dev psql -U postgres -c "CREATE ROLE app_vistoria_frota LOGIN PASSWORD 'dev'"
-docker exec pg-dev psql -U postgres -c "CREATE DATABASE vistoria_frota OWNER app_vistoria_frota ENCODING 'UTF8' TEMPLATE template0"
-
-cp .env.example .env   # ajuste DATABASE_URL para o banco acima e defina as senhas
-```
-
-**Pelo container (igual ao portal):**
-
-```bash
-docker build -t vistoria-frota .
-docker run --rm -p 8080:8080 --env-file .env --add-host=host.docker.internal:host-gateway \
-  -e DATABASE_URL="postgresql://app_vistoria_frota:dev@host.docker.internal:5432/vistoria_frota?sslmode=disable" \
-  -v vistoria-uploads:/app/uploads vistoria-frota
-```
-
-**Desenvolvimento (sem container):**
+**Desenvolvimento sem container** (com o PostgreSQL do compose no ar: `docker compose -f docker-compose.dev.yml up -d postgres`):
 
 ```bash
 npm ci
 set -a; . ./.env; set +a
+export DATABASE_URL="postgresql://app_vistoria_frota@127.0.0.1:5432/vistoria_frota?sslmode=disable"
 export UPLOAD_DIR=./uploads
 npm run migrate && npm run build && npm start      # http://<ip-da-máquina>:8080
 ```
