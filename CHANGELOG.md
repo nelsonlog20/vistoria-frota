@@ -2,7 +2,7 @@
 
 ## 1.1.0 — uso em WebView Android, segurança e banco do portal
 
-Versão compatível com a 1.0.0: **sem migração nova de banco** e sem configuração nova obrigatória no portal. Para publicar, basta **Atualizar** a solução.
+Versão compatível com a 1.0.0: **sem migração nova de banco**. Instalação que já usa `DATABASE_URL` continua funcionando; basta **Atualizar** a solução. Instalação nova pelo assistente: marque **usar o banco do servidor**.
 
 ### Segurança
 
@@ -12,11 +12,13 @@ Versão compatível com a 1.0.0: **sem migração nova de banco** e sem configur
 
 ### Banco de dados (PostgreSQL do portal)
 
+- **Conexão por `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`** (`server/conexao.js`), usada pelo servidor e pelas migrações. O assistente **Nova solução** do portal não oferecia "usar o banco do servidor": em projetos com Dockerfile, ele só reconhece a conexão em variáveis separadas, e não `DATABASE_URL`. Com `DB_*`, o assistente oferece o banco e o portal preenche as variáveis sozinho. `DATABASE_URL` continua aceita para outro banco e tem prioridade quando preenchida. É uma exceção à R5, aprovada pelo responsável em 15/12/2026.
+- **Atenção ao atualizar uma instalação que já usa `DATABASE_URL`:** ela continua valendo e tem prioridade; nada muda. Em instalação nova pelo assistente, deixe `DATABASE_URL` vazia.
 - Pool com tempo limite de 2,5 s para conectar: com o banco travado, `/api/health` responde 503 em vez de ficar pendurada (R12).
 - Conexões ociosas devolvidas após 30 s, porque o PostgreSQL do portal é dividido entre todas as soluções.
 - Conexões identificadas como `vistoria-frota` (e `vistoria-frota-migracoes`) no pgAdmin do portal.
 - `scripts/migrate.js` usa uma trava no banco (`pg_advisory_lock`): a execução em `antes_de_iniciar` e a do início do container nunca se sobrepõem.
-- Manifesto (`docs/portal-solucao.toml`): versão 1.1.0, descrição, comentários sobre o banco e `padrao = "false"` em `COOKIE_SEGURO`. Validado com `python -m marketplace validar` do portal, sem erros.
+- Manifesto (`docs/portal-solucao.toml`): versão 1.1.0, descrição, banco por `DB_*` (`{db_host}`, `{db_porta}`, `{db_nome}`, `{db_usuario}`, `{db_senha}`), `DATABASE_URL` opcional e `padrao = "false"` em `COOKIE_SEGURO`. Validado com `python -m marketplace validar` do portal, sem erros.
 - **Ambiente local igual ao do portal** (`docker-compose.dev.yml` e `dev/postgres-init.sh`): PostgreSQL 17 com o nome `log20-postgres` e o banco `vistoria_frota` com o usuário `app_vistoria_frota` sem superusuário, criados pelos mesmos comandos do portal (`marketplace/banco.py`).
 
 ### Uso no WebView Android
@@ -44,9 +46,10 @@ Versão compatível com a 1.0.0: **sem migração nova de banco** e sem configur
 | `server/index.js` | Cabeçalho `X-Vistoria-Frota`, checagem de origem, limpeza de temporários |
 | `server/origem.js` | Novo: checagem de origem |
 | `server/auth.js` | Logout 401 sem login; limpeza e teto das tentativas de login |
-| `server/db.js` | Tempos limite do pool, `application_name` |
+| `server/conexao.js` | Novo: conexão por `DATABASE_URL` ou `DB_*` |
+| `server/db.js` | Usa `server/conexao.js`; tempos limite do pool, `application_name` |
 | `server/util.js` | `limparTemporarios()` |
-| `scripts/migrate.js` | Trava `pg_advisory_lock`, tempo limite de conexão |
+| `scripts/migrate.js` | Usa `server/conexao.js`; trava `pg_advisory_lock`, tempo limite de conexão |
 | `web/src/api.js` | Detecção do 401/403 do portal |
 | `web/src/util.js` | Janelas com histórico (botão voltar), `confirmar()`, redução da foto na decodificação |
 | `web/src/estado.js` | `ir()` espera o histórico assentar depois de fechar uma janela |

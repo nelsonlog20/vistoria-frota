@@ -4,7 +4,7 @@
 # - Banco vistoria_frota e usuário app_vistoria_frota (dono do banco, NÃO superusuário), criados
 #   pelos mesmos comandos que o portal usa (marketplace/banco.py). Assim, qualquer dependência
 #   de superusuário aparece aqui antes de chegar ao portal (R5).
-# - O sistema roda pela mesma imagem do Dockerfile, com DATABASE_URL no formato que o portal gera.
+# - O sistema roda pela mesma imagem do Dockerfile, com DB_HOST, DB_NAME... como o portal preenche.
 #
 # Uso:  cp .env.example .env   (preencha SESSION_SECRET e ADMIN_INICIAL_SENHA)
 #       docker compose -f docker-compose.dev.yml up --build
@@ -41,7 +41,11 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://app_vistoria_frota@log20-postgres:5432/vistoria_frota?sslmode=disable
+      # Mesmas variáveis que o portal preenche (sem senha: PostgreSQL local em modo trust)
+      DB_HOST: log20-postgres
+      DB_PORT: "5432"
+      DB_NAME: vistoria_frota
+      DB_USER: app_vistoria_frota
       SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET no .env}
       ADMIN_INICIAL_LOGIN: ${ADMIN_INICIAL_LOGIN:-admin}
       ADMIN_INICIAL_NOME: ${ADMIN_INICIAL_NOME:-Administrador}

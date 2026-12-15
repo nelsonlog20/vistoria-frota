@@ -37,19 +37,54 @@ uploads = "/app/uploads"
 
 # Banco no PostgreSQL do servidor (log20-postgres, PostgreSQL 17). Na primeira vez o portal cria o
 # banco vistoria_frota e o usuário app_vistoria_frota (dono do banco, sem superusuário) e preenche
-# DATABASE_URL. Rede interna do Docker: sem SSL. Para usar outro banco, troque DATABASE_URL nas
-# configurações (com ?sslmode=require se exigir SSL); o portal não sobrescreve.
+# DB_HOST, DB_PORT, DB_NAME, DB_USER e DB_PASSWORD. Rede interna do Docker: sem SSL.
+# Para usar outro banco, preencha DATABASE_URL nas configurações (tem prioridade sobre DB_*;
+# com ?sslmode=require se exigir SSL). O portal não sobrescreve valores já preenchidos.
 [banco]
 tipo = "postgres"
 
 [banco.configuracoes]
-DATABASE_URL = "{db_url}?sslmode=disable"
+DB_HOST = "{db_host}"
+DB_PORT = "{db_porta}"
+DB_NAME = "{db_nome}"
+DB_USER = "{db_usuario}"
+DB_PASSWORD = "{db_senha}"
+
+[[configuracoes]]
+nome = "DB_HOST"
+rotulo = "Banco: servidor"
+tipo = "texto"
+ajuda = "Preenchido pelo portal com o banco do servidor no primeiro início."
+
+[[configuracoes]]
+nome = "DB_PORT"
+rotulo = "Banco: porta"
+tipo = "texto"
+ajuda = "Preenchido pelo portal com o banco do servidor no primeiro início."
+
+[[configuracoes]]
+nome = "DB_NAME"
+rotulo = "Banco: nome"
+tipo = "texto"
+ajuda = "Preenchido pelo portal com o banco do servidor no primeiro início."
+
+[[configuracoes]]
+nome = "DB_USER"
+rotulo = "Banco: usuário"
+tipo = "texto"
+ajuda = "Preenchido pelo portal com o banco do servidor no primeiro início."
+
+[[configuracoes]]
+nome = "DB_PASSWORD"
+rotulo = "Banco: senha"
+tipo = "segredo"
+ajuda = "Preenchido pelo portal com o banco do servidor no primeiro início."
 
 [[configuracoes]]
 nome = "DATABASE_URL"
-rotulo = "Banco PostgreSQL"
+rotulo = "Outro banco (string de conexão)"
 tipo = "segredo"
-ajuda = "Preenchido pelo portal com o banco do servidor no primeiro início."
+ajuda = "Deixe vazio para usar o banco do servidor. Se preenchido, substitui os campos DB_*. Use ?sslmode=require se o banco exigir SSL."
 
 [[configuracoes]]
 nome = "ADMIN_INICIAL_LOGIN"

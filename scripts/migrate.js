@@ -4,16 +4,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
+import { configConexao, MSG_SEM_BANCO } from '../server/conexao.js';
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL não configurada.');
+let conexao;
+try { conexao = configConexao(); } catch (e) { console.error(e.message); process.exit(1); }
+if (!conexao) {
+  console.error(MSG_SEM_BANCO);
   process.exit(1);
 }
 
-const url = new URL(process.env.DATABASE_URL);
 const client = new pg.Client({
-  connectionString: process.env.DATABASE_URL,
-  ssl: url.searchParams.get('sslmode') === 'require' ? { rejectUnauthorized: false } : false,
+  ...conexao,
   connectionTimeoutMillis: 5000,
   application_name: 'vistoria-frota-migracoes',
 });

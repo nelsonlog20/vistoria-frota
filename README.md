@@ -53,7 +53,8 @@ Estão todas em [`.env.example`](.env.example):
 
 | Variável | Uso |
 |---|---|
-| `DATABASE_URL` | PostgreSQL. SSL só com `sslmode=require` (R5). Preenchida pelo portal |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL do servidor, sem SSL. Preenchidas pelo portal |
+| `DATABASE_URL` | Opcional: outro banco, por string de conexão. Tem prioridade sobre `DB_*`. SSL só com `sslmode=require` |
 | `SESSION_SECRET` | Segredo da sessão. Gerado pelo portal (`segredos`) |
 | `ADMIN_INICIAL_LOGIN`, `ADMIN_INICIAL_NOME`, `ADMIN_INICIAL_SENHA` | Primeiro administrador |
 | `PORT` | Porta interna (padrão 8080) |
@@ -65,12 +66,16 @@ Estão todas em [`.env.example`](.env.example):
 
 O sistema usa o PostgreSQL 17 do servidor do portal (container `log20-postgres`). Nada precisa ser criado à mão:
 
-1. Com `[banco]` no manifesto, o portal cria no primeiro início o banco `vistoria_frota` e o usuário `app_vistoria_frota`, dono do banco e **sem superusuário**, com senha aleatória.
-2. O portal preenche `DATABASE_URL` como `postgresql://app_vistoria_frota:<senha>@log20-postgres:5432/vistoria_frota?sslmode=disable`. A conexão não usa SSL porque não sai da rede interna do Docker.
+1. No assistente **Nova solução**, marque **usar o banco do servidor** (ou use `[banco]` no manifesto). No primeiro início, o portal cria o banco `vistoria_frota` e o usuário `app_vistoria_frota`, dono do banco e **sem superusuário**, com senha aleatória.
+2. O portal preenche `DB_HOST` (`log20-postgres`), `DB_PORT` (`5432`), `DB_NAME`, `DB_USER` e `DB_PASSWORD`. A conexão não usa SSL porque não sai da rede interna do Docker.
 3. A cada início, `scripts/migrate.js` aplica as migrações novas (R6), primeiro em `antes_de_iniciar` e depois no início do container. Uma trava no banco (`pg_advisory_lock`) impede execuções simultâneas.
 4. O banco e o volume `uploads` entram no backup diário do portal.
 
-Conexões: pool de no máximo 8, tempo limite de 2,5 s para conectar e `application_name = vistoria-frota`, que identifica as conexões no pgAdmin do portal. Para apontar para outro banco, troque `DATABASE_URL` nas configurações da solução (com `?sslmode=require` se ele exigir SSL); o portal não sobrescreve.
+Para usar outro banco, preencha `DATABASE_URL` nas configurações da solução (com `?sslmode=require` se ele exigir SSL). Ela tem prioridade sobre `DB_*`, e o portal não sobrescreve valores já preenchidos. O log de início mostra qual conexão está em uso, sem a senha.
+
+**Exceção à R5.** A R5 pede `DATABASE_URL`, mas o assistente do portal só oferece o banco do servidor para projetos com Dockerfile quando a conexão vem em variáveis separadas. Por isso o sistema lê `DB_*` e aceita `DATABASE_URL` como alternativa (decisão do responsável em 15/12/2026; código em `server/conexao.js`).
+
+Conexões: pool de no máximo 8, tempo limite de 2,5 s para conectar e `application_name = vistoria-frota`, que identifica as conexões no pgAdmin do portal.
 
 ## Uso no aplicativo Android (WebView)
 
@@ -80,6 +85,7 @@ O sistema é usado principalmente dentro de um WebView Android. O código web j�
 
 ```
 server/index.js        Express: segurança HTTP, sessão, /api, serve o frontend de dist/
+server/conexao.js      De onde vem a conexão com o banco (DATABASE_URL ou DB_*)
 server/auth.js         Login próprio, perfis, primeiro administrador
 server/origem.js       Recusa POST/PUT/DELETE vindos de outra origem (outros sistemas do portal)
 server/routes/*.js     Veículos, vistorias/fotos, usuários
@@ -113,7 +119,7 @@ O PostgreSQL de desenvolvimento aceita conexões sem senha (`trust`) e só fica 
 ```bash
 npm ci
 set -a; . ./.env; set +a
-export DATABASE_URL="postgresql://app_vistoria_frota@127.0.0.1:5432/vistoria_frota?sslmode=disable"
+export DB_HOST=127.0.0.1 DB_PORT=5432 DB_NAME=vistoria_frota DB_USER=app_vistoria_frota
 export UPLOAD_DIR=./uploads
 npm run migrate && npm run build && npm start      # http://<ip-da-máquina>:8080
 ```

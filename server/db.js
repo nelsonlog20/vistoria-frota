@@ -1,19 +1,18 @@
-// Conexão com o PostgreSQL do servidor (R5): DATABASE_URL, pool máx. 8, SSL só com sslmode=require.
-// No portal, DATABASE_URL vem de [banco.configuracoes] no manifesto:
-//   postgresql://app_vistoria_frota:<senha>@log20-postgres:5432/vistoria_frota?sslmode=disable
-// (banco e usuário criados pelo portal; o usuário é dono do banco e não é superusuário).
+// Pool de conexões com o PostgreSQL do servidor (R5): pool máx. 8, SSL só com sslmode=require.
+// De onde vem a conexão (DATABASE_URL ou DB_*): ver server/conexao.js.
 import pg from 'pg';
+import { configConexao, descreverConexao, MSG_SEM_BANCO } from './conexao.js';
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL não configurada.');
+let conexao;
+try { conexao = configConexao(); } catch (e) { console.error(e.message); process.exit(1); }
+if (!conexao) {
+  console.error(MSG_SEM_BANCO);
   process.exit(1);
 }
-
-export const sslDaUrl = url => (new URL(url).searchParams.get('sslmode') === 'require' ? { rejectUnauthorized: false } : false);
+console.log(`Banco: ${descreverConexao(conexao)}`);
 
 export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: sslDaUrl(process.env.DATABASE_URL),
+  ...conexao,
   max: 8,
   // R12: com o banco travado, /api/health responde 503 em até ~2,5 s em vez de ficar pendurada
   connectionTimeoutMillis: 2500,
