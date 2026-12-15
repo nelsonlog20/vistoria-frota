@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { ir } from '../estado.js';
-import { html, render, $, avisar, dataHora, km, formatarPlaca, normalizarPlaca, placaValida, abrirModal, TIPOS } from '../util.js';
+import { html, render, $, avisar, dataHora, km, formatarPlaca, normalizarPlaca, placaValida, abrirModal, confirmar, TIPOS } from '../util.js';
 
 export function editarVeiculo(v, aoSalvar) {
   const novo = !v;
@@ -75,7 +75,7 @@ export async function telaFrota(el) {
     e.preventDefault();
     const arquivo = f.arquivo.files[0];
     if (!arquivo) return;
-    if (f.inativar.checked && !confirm('Veículos que não estão na planilha serão marcados como inativos. Continuar?')) return;
+    if (f.inativar.checked && !(await confirmar('Veículos que não estão na planilha serão marcados como inativos.', { titulo: 'Inativar veículos ausentes?', ok: 'Importar e inativar', perigo: true }))) return;
     const form = new FormData();
     form.append('arquivo', arquivo);
     form.append('inativar_ausentes', f.inativar.checked ? 'true' : 'false');

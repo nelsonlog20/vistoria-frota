@@ -1,6 +1,6 @@
 {
   "name": "vistoria-frota",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Vistoria da Frota - registro de vistorias, fotos e avarias de veículos",

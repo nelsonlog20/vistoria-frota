@@ -23,6 +23,19 @@ export function texto(v, max = 200) {
 export function removerArquivo(caminhoAbs) {
   fs.promises.unlink(caminhoAbs).catch(() => {});
 }
+// Apaga de TMP_DIR os arquivos com mais de 1 hora (envios interrompidos)
+export async function limparTemporarios(idadeMaxMs = 60 * 60 * 1000) {
+  try {
+    const limite = Date.now() - idadeMaxMs;
+    let apagados = 0;
+    for (const nome of await fs.promises.readdir(TMP_DIR)) {
+      const caminho = path.join(TMP_DIR, nome);
+      const info = await fs.promises.stat(caminho).catch(() => null);
+      if (info?.isFile() && info.mtimeMs < limite) { await fs.promises.unlink(caminho).catch(() => {}); apagados++; }
+    }
+    if (apagados) console.log(`Arquivos temporários antigos removidos: ${apagados}`);
+  } catch (e) { console.error('Falha ao limpar temporários:', e.message); }
+}
 // Garante que o caminho guardado no banco fica dentro de UPLOAD_DIR
 export function caminhoSeguro(relativo) {
   const abs = path.resolve(UPLOAD_DIR, relativo);

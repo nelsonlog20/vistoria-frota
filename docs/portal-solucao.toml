@@ -1,12 +1,21 @@
 # Manifesto sugerido para o Portal de Soluções LOG20.
 # A porta pública (porta_host) é definida pelo assistente "Nova solução" (R4).
+# Campos soltos ficam antes da primeira [tabela].
 id = "vistoria-frota"
 nome = "Vistoria da Frota"
 resumo = "Vistorias de veículos com fotos obrigatórias, avarias e histórico."
 categoria = "Operação"
-versao = "1.0.0"
+versao = "1.1.0"
 responsavel = "Operações LOG20"
 segredos = ["SESSION_SECRET"]
+descricao = """
+Vistoria de veículos pelo celular: placa, hodômetro, quatro fotos obrigatórias e avarias, com histórico,
+ficha do veículo e relatório em PDF. Usado principalmente pelo aplicativo Android (WebView).
+
+Os dados ficam no banco vistoria_frota do PostgreSQL do servidor, criado pelo portal no primeiro início;
+as fotos ficam no volume uploads. Os dois entram no backup diário. As migrações rodam sozinhas a cada
+início, e o primeiro administrador é criado a partir das configurações abaixo, sem comando na VM.
+"""
 
 [build]
 repositorio = "https://github.com/ProjetoLog20/vistoria-frota.git"
@@ -15,6 +24,8 @@ ref = "main"
 [execucao]
 porta_container = 8080
 caminho_saude = "/api/health"
+# Migrações no container temporário, antes de trocar o container (se falharem, a versão em uso
+# continua). O CMD do Dockerfile roda de novo; o script é idempotente e usa trava no banco.
 antes_de_iniciar = ["node", "scripts/migrate.js"]
 
 [execucao.ambiente]
@@ -24,6 +35,10 @@ TZ = "America/Sao_Paulo"
 [execucao.volumes]
 uploads = "/app/uploads"
 
+# Banco no PostgreSQL do servidor (log20-postgres, PostgreSQL 17). Na primeira vez o portal cria o
+# banco vistoria_frota e o usuário app_vistoria_frota (dono do banco, sem superusuário) e preenche
+# DATABASE_URL. Rede interna do Docker: sem SSL. Para usar outro banco, troque DATABASE_URL nas
+# configurações (com ?sslmode=require se exigir SSL); o portal não sobrescreve.
 [banco]
 tipo = "postgres"
 
@@ -60,6 +75,7 @@ ajuda = "Mínimo de 8 caracteres. O sistema exige a troca no primeiro acesso."
 nome = "COOKIE_SEGURO"
 rotulo = "Acesso somente por HTTPS"
 tipo = "booleano"
+padrao = "false"
 ajuda = "Ligue só se o endereço do sistema for exclusivamente HTTPS."
 
 [recursos]

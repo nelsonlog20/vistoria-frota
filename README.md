@@ -60,12 +60,30 @@ Estão todas em [`.env.example`](.env.example):
 | `UPLOAD_DIR` | Pasta das fotos (padrão `/app/uploads`, que é o volume) |
 | `COOKIE_SEGURO` | `true` só se o acesso for exclusivamente por HTTPS |
 | `TZ` | `America/Sao_Paulo` |
+| `PG_DEV_SENHA` | Só desenvolvimento: senha do PostgreSQL local do `docker-compose.dev.yml` |
+| `API_DEV` | Só desenvolvimento: endereço da API para o proxy do Vite (`npm run dev:web`) |
+
+## Banco de dados: PostgreSQL do portal (R5)
+
+O sistema usa o PostgreSQL 17 do servidor do portal (container `log20-postgres`). Nada precisa ser criado à mão:
+
+1. Com `[banco]` no manifesto, o portal cria no primeiro início o banco `vistoria_frota` e o usuário `app_vistoria_frota`, dono do banco e **sem superusuário**, com senha aleatória.
+2. O portal preenche `DATABASE_URL` como `postgresql://app_vistoria_frota:<senha>@log20-postgres:5432/vistoria_frota?sslmode=disable`. A conexão não usa SSL porque não sai da rede interna do Docker.
+3. A cada início, `scripts/migrate.js` aplica as migrações novas (R6), primeiro em `antes_de_iniciar` e depois no início do container. Uma trava no banco (`pg_advisory_lock`) impede execuções simultâneas.
+4. O banco e o volume `uploads` entram no backup diário do portal.
+
+Conexões: pool de no máximo 8, tempo limite de 2,5 s para conectar e `application_name = vistoria-frota`, que identifica as conexões no pgAdmin do portal. Para apontar para outro banco, troque `DATABASE_URL` nas configurações da solução (com `?sslmode=require` se ele exigir SSL); o portal não sobrescreve.
+
+## Uso no aplicativo Android (WebView)
+
+O sistema é usado principalmente dentro de um WebView Android. O código web já está ajustado para isso (janelas próprias no lugar de `confirm()`, botão voltar, fotos reduzidas na decodificação, rascunho que sobrevive ao Android encerrar o app). O aplicativo precisa cumprir o checklist em [docs/webview-android.md](docs/webview-android.md): sem ele, a câmera e o download do PDF não funcionam.
 
 ## Arquitetura
 
 ```
 server/index.js        Express: segurança HTTP, sessão, /api, serve o frontend de dist/
 server/auth.js         Login próprio, perfis, primeiro administrador
+server/origem.js       Recusa POST/PUT/DELETE vindos de outra origem (outros sistemas do portal)
 server/routes/*.js     Veículos, vistorias/fotos, usuários
 server/pdf.js          Relatório PDF (pdfkit)
 migrations/*.sql       Estrutura do banco (aplicada na inicialização)
@@ -77,8 +95,20 @@ docs/portal-solucao.toml  Manifesto sugerido para o portal
 - Fotos em `/app/uploads/vistorias/AAAA/MM/<uuid>.jpg` (R10). O banco guarda só o caminho e os metadados. O nome do arquivo enviado nunca é usado.
 - Sessão no PostgreSQL (tabela `sessao`), cookie `vistoria-frota_sessao` (R11).
 - `GET /api/health` responde sem login (R12). Todas as outras rotas de `/api` exigem login, exceto o próprio login.
+- Toda resposta de `/api` leva o cabeçalho `X-Vistoria-Frota: 1`. Um 401/403 sem ele veio do portal (sessão do portal vencida ou acesso retirado), e o frontend recarrega a página para o portal mostrar o login dele.
+- POST, PUT e DELETE só são aceitos quando o cabeçalho `Origin` é o do próprio sistema. Os sistemas do portal ficam no mesmo endereço, mudando só a porta, e o cookie `sameSite` não os separa.
 
 ## Teste local com PostgreSQL 17
+
+**Igual ao portal (recomendado):** o `docker-compose.dev.yml` sobe um PostgreSQL 17 com o nome `log20-postgres`, cria o banco e o usuário sem superusuário pelos mesmos comandos do portal e roda o sistema pela imagem do Dockerfile.
+
+```bash
+cp .env.example .env   # preencha SESSION_SECRET, ADMIN_INICIAL_SENHA e PG_DEV_SENHA
+docker compose -f docker-compose.dev.yml up --build     # http://<ip-da-máquina>:8080
+docker compose -f docker-compose.dev.yml down -v        # apaga o banco e as fotos de teste
+```
+
+**Manual:**
 
 ```bash
 docker run -d --name pg-dev -e POSTGRES_PASSWORD=dev -p 5432:5432 postgres:17

@@ -9,6 +9,8 @@ import { rotasAuth, carregarUsuario, exigirLogin, exigirPerfil, criarAdminInicia
 import { rotasVeiculos } from './routes/veiculos.js';
 import { rotasVistorias, rotasFotos } from './routes/vistorias.js';
 import { rotasUsuarios } from './routes/usuarios.js';
+import { limparTemporarios } from './util.js';
+import { exigirMesmaOrigem } from './origem.js';
 
 if (!process.env.SESSION_SECRET) {
   console.error('SESSION_SECRET não configurado (R8).');
@@ -32,6 +34,13 @@ app.use(helmet({
     },
   },
 }));
+
+// Toda resposta de /api leva este cabeçalho. O frontend usa a ausência dele para saber que um 401/403
+// veio do portal (sessão do portal vencida ou acesso retirado), e não do login próprio (R2).
+app.use('/api', (_req, res, next) => { res.set('X-Vistoria-Frota', '1'); next(); });
+
+// Pedidos que alteram dados só da própria origem (ver server/origem.js)
+app.use('/api', exigirMesmaOrigem);
 
 // R12: saúde sem login
 app.get('/api/health', async (_req, res) => {
@@ -82,6 +91,11 @@ app.use((err, _req, res, _next) => {
 
 await esperarBanco();
 await criarAdminInicial();
+
+// Fotos temporárias de envios interrompidos (queda do processo no meio do upload) não devem
+// se acumular no volume, que entra no backup (R10)
+limparTemporarios();
+setInterval(limparTemporarios, 60 * 60 * 1000).unref();
 
 const porta = Number(process.env.PORT || 8080);
 const servidor = app.listen(porta, '0.0.0.0', () => console.log(`Vistoria da Frota ouvindo na porta ${porta}`));

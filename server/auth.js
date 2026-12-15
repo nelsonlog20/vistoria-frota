@@ -62,19 +62,30 @@ export const exigirPerfil = minimo => (req, res, next) => {
   res.status(403).json({ erro: 'Seu perfil não tem permissão para esta ação.' });
 };
 
-// Limite simples de tentativas de login (por IP + login)
+// Limite simples de tentativas de login (por IP + login), em memória
+const JANELA_MS = 15 * 60 * 1000;
+const MAX_CHAVES = 10_000;
 const tentativas = new Map();
 function bloqueado(chave) {
   const t = tentativas.get(chave);
   if (!t) return false;
-  if (Date.now() - t.inicio > 15 * 60 * 1000) { tentativas.delete(chave); return false; }
+  if (Date.now() - t.inicio > JANELA_MS) { tentativas.delete(chave); return false; }
   return t.n >= 10;
 }
 function falhou(chave) {
   const t = tentativas.get(chave);
-  if (!t || Date.now() - t.inicio > 15 * 60 * 1000) tentativas.set(chave, { n: 1, inicio: Date.now() });
-  else t.n++;
+  if (!t || Date.now() - t.inicio > JANELA_MS) {
+    tentativas.delete(chave);
+    // Teto de memória: descarta a chave mais antiga (o Map mantém a ordem de inserção)
+    if (tentativas.size >= MAX_CHAVES) tentativas.delete(tentativas.keys().next().value);
+    tentativas.set(chave, { n: 1, inicio: Date.now() });
+  } else t.n++;
 }
+// Remove as janelas vencidas periodicamente, para a tabela não crescer sem limite
+setInterval(() => {
+  const limite = Date.now() - JANELA_MS;
+  for (const [chave, t] of tentativas) if (t.inicio < limite) tentativas.delete(chave);
+}, JANELA_MS).unref();
 
 export const rotasAuth = express.Router();
 
@@ -99,8 +110,13 @@ rotasAuth.post('/login', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Critério de pronto (R14): sem login, toda rota de /api, exceto saúde e login, responde 401
 rotasAuth.post('/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  const conectado = Boolean(req.usuario);
+  req.session.destroy(() => {
+    if (!conectado) return res.status(401).json({ erro: 'Não conectado.' });
+    res.json({ ok: true });
+  });
 });
 
 rotasAuth.get('/me', (req, res) => {

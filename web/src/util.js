@@ -49,18 +49,41 @@ export function uuid() {
 }
 
 // Reduz a foto no próprio celular antes de enviar (≈ 300 KB em vez de vários MB)
+// Lê largura e altura (já com a rotação do EXIF) sem desenhar a imagem
+function carregarImagem(arquivo) {
+  return new Promise((ok, falha) => {
+    const url = URL.createObjectURL(arquivo);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); ok(img); };
+    img.onerror = e => { URL.revokeObjectURL(url); falha(e); };
+    img.src = url;
+  });
+}
+
+// Câmeras de 48 a 108 MP geram fotos que, abertas no tamanho cheio, podem esgotar a memória do
+// WebView em aparelhos de entrada. Por isso a foto é decodificada já no tamanho final.
+async function abrirReduzida(arquivo, maxLado) {
+  const ref = await carregarImagem(arquivo);
+  const w0 = ref.naturalWidth, h0 = ref.naturalHeight;
+  const escala = Math.min(1, maxLado / Math.max(w0, h0));
+  if (escala === 1 || typeof createImageBitmap !== 'function') return ref;
+  try {
+    const bmp = await createImageBitmap(arquivo, {
+      imageOrientation: 'from-image', resizeQuality: 'high',
+      resizeWidth: Math.round(w0 * escala), resizeHeight: Math.round(h0 * escala),
+    });
+    // Proteção: se o aparelho reduzir antes de girar a foto, a proporção sai trocada (imagem deformada)
+    if (Math.abs(bmp.width / bmp.height - w0 / h0) < 0.02) return bmp;
+    bmp.close();
+  } catch { /* aparelho sem suporte a redução na decodificação */ }
+  return ref;
+}
+
 export async function comprimirFoto(arquivo, maxLado = 1600, qualidade = 0.8) {
   let fonte;
-  try { fonte = await createImageBitmap(arquivo, { imageOrientation: 'from-image' }); }
-  catch {
-    fonte = await new Promise((ok, falha) => {
-      const img = new Image();
-      img.onload = () => ok(img);
-      img.onerror = falha;
-      img.src = URL.createObjectURL(arquivo);
-    });
-  }
-  const w = fonte.width, h = fonte.height;
+  try { fonte = await abrirReduzida(arquivo, maxLado); }
+  catch { throw new Error('Não foi possível abrir a foto. Tire outra.'); }
+  const w = fonte.width || fonte.naturalWidth, h = fonte.height || fonte.naturalHeight;
   const escala = Math.min(1, maxLado / Math.max(w, h));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(w * escala);
@@ -104,15 +127,77 @@ export function urlDoBlob(blob) {
   return urls.get(blob);
 }
 
-export function abrirModal(conteudo, aoMontar) {
+// ---------- Janelas (modais) ----------
+// Cada janela aberta cria uma entrada no histórico, para o botão "voltar" do Android (WebView)
+// fechar a janela em vez de sair da tela. Fechar pelo botão da janela desfaz essa entrada.
+const modais = [];
+let contadorModal = 0;
+let esperaHistorico = Promise.resolve();
+// Quem navega logo depois de fechar uma janela espera o history.back() terminar (ver estado.ir)
+export const historicoEstavel = () => esperaHistorico;
+
+window.addEventListener('popstate', () => {
+  const topo = modais.at(-1);
+  if (topo && history.state?.modal !== topo.id) topo.remover();
+});
+// Mudou de tela com janela aberta (ex.: sessão expirou): fecha todas sem mexer no histórico
+window.addEventListener('hashchange', () => { [...modais].reverse().forEach(m => m.remover()); });
+
+export function abrirModal(conteudo, aoMontar, aoFechar) {
+  const id = ++contadorModal;
   const fundo = document.createElement('div');
   fundo.className = 'modal';
   render(fundo, html`<div class="modal-card" role="dialog" aria-modal="true">${conteudo}</div>`);
   document.body.append(fundo);
-  const fechar = () => fundo.remove();
+  history.pushState({ ...(history.state || {}), modal: id }, '');
+
+  let aberta = true;
+  const item = {
+    id,
+    remover() {
+      if (!aberta) return;
+      aberta = false;
+      fundo.remove();
+      modais.splice(modais.indexOf(item), 1);
+      aoFechar?.();
+    },
+  };
+  modais.push(item);
+
+  const fechar = () => {
+    if (aberta && history.state?.modal === id) {
+      esperaHistorico = new Promise(ok => {
+        const fim = () => { window.removeEventListener('popstate', fim); clearTimeout(t); ok(); };
+        const t = setTimeout(fim, 500);
+        window.addEventListener('popstate', fim);
+      });
+      history.back();
+    }
+    item.remover();
+    return esperaHistorico;
+  };
   fundo.addEventListener('click', e => { if (e.target === fundo || e.target.closest('[data-fechar]')) fechar(); });
   aoMontar?.(fundo.firstElementChild, fechar);
   return fechar;
+}
+
+// Substitui window.confirm(): no WebView, confirm() só aparece se o app tratar diálogos JavaScript;
+// sem isso ele devolve "não" na hora e a ação fica impossível de confirmar.
+export function confirmar(mensagem, { titulo = 'Confirmar', ok = 'Confirmar', cancelar = 'Cancelar', perigo = false } = {}) {
+  return new Promise(resolver => {
+    let resposta = false;
+    abrirModal(
+      html`<h2>${titulo}</h2><p class="confirmar-texto">${mensagem}</p>
+        <div class="modal-actions"><button class="secondary" data-fechar type="button">${cancelar}</button>
+        <button class="${perigo ? 'primary perigo-forte' : 'primary'}" data-ok type="button">${ok}</button></div>`,
+      (card, fechar) => {
+        const b = $('[data-ok]', card);
+        b.addEventListener('click', () => { resposta = true; fechar(); });
+        b.focus();
+      },
+      () => { esperaHistorico.then(() => resolver(resposta)); },
+    );
+  });
 }
 
 export const PECAS = ['Para-choque dianteiro', 'Para-choque traseiro', 'Farol esquerdo', 'Farol direito', 'Lanterna esquerda',

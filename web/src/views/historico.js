@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { pode, ir } from '../estado.js';
-import { html, render, $, avisar, dataHora, km, formatarPlaca, abrirModal } from '../util.js';
+import { html, render, $, avisar, dataHora, km, formatarPlaca, abrirModal, confirmar } from '../util.js';
 
 const NOMES_FOTO = { placa: 'Placa', hodometro: 'Hodômetro', frente: 'Frente 45°', traseira: 'Traseira 45°' };
 const filtros = { placa: '', de: '', ate: '', unidade: '', com_avaria_nova: false };
@@ -86,7 +86,7 @@ export async function telaDetalhe(el, id) {
     if (img) ampliar(img.src, img.dataset.ampliar);
   });
   $('#excluir')?.addEventListener('click', async () => {
-    if (!confirm('Excluir permanentemente esta vistoria e as fotos dela? Não é possível desfazer.')) return;
+    if (!(await confirmar('A vistoria e as fotos dela serão apagadas. Não é possível desfazer.', { titulo: 'Excluir permanentemente?', ok: 'Excluir', perigo: true }))) return;
     try { await api(`/vistorias/${v.id}`, { metodo: 'DELETE' }); avisar('Vistoria excluída.'); ir('#/historico'); }
     catch (err) { avisar(err.message); }
   });
