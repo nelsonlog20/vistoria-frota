@@ -30,6 +30,8 @@ app.use(helmet({
     directives: {
       upgradeInsecureRequests: null,
       imgSrc: ["'self'", 'data:', 'blob:'],
+      // Leitor de placas (Tesseract em WebAssembly, servido pelo próprio sistema em /ocr/)
+      scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
       workerSrc: ["'self'", 'blob:'],
     },
   },
@@ -76,6 +78,8 @@ app.use('/api', (req, res) => res.status(req.usuario ? 404 : 401).json({ erro: r
 const dist = path.resolve('dist');
 if (fs.existsSync(dist)) {
   app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y' }));
+  // Leitor de placas: arquivos grandes (≈ 7 MB) que só mudam com a versão do sistema
+  app.use('/ocr', express.static(path.join(dist, 'ocr'), { maxAge: '30d' }));
   app.use(express.static(dist, { index: false, maxAge: 0 }));
   app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }

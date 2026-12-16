@@ -14,6 +14,7 @@ export async function avariasEmAberto(placa) {
        SELECT id FROM vistorias WHERE placa = $1 ORDER BY concluida_em DESC LIMIT 1
      )
      SELECT a.id, coalesce(a.origem_id, a.id) AS origem_id, a.peca, a.problema, a.observacao, a.foto_id,
+            a.vista, a.pos_x, a.pos_y,
             o_v.concluida_em AS registrada_em, o_u.nome AS registrada_por
        FROM avarias a
        JOIN ultima ON ultima.id = a.vistoria_id
@@ -25,6 +26,14 @@ export async function avariasEmAberto(placa) {
   );
   return rows;
 }
+
+// Placas ativas do cadastro (todos os perfis): usadas para confirmar a leitura da placa por foto
+rotasVeiculos.get('/placas', async (_req, res, next) => {
+  try {
+    const { rows } = await query('SELECT placa FROM veiculos WHERE ativo ORDER BY placa');
+    res.json(rows.map(r => r.placa));
+  } catch (e) { next(e); }
+});
 
 rotasVeiculos.get('/tipos', (_req, res) => res.json(TIPOS_VEICULO));
 

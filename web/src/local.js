@@ -56,7 +56,10 @@ export function montarEnvio(r) {
   r.avarias.forEach((a, i) => {
     const campo = `av_${i}`;
     form.append(campo, a.blob, `avaria_${i}.jpg`);
-    dados.avarias.push({ situacao: 'nova', peca: a.peca, problema: a.problema, observacao: a.observacao, campo, tirada_em: a.tirada_em });
+    dados.avarias.push({
+      situacao: 'nova', peca: a.peca, problema: a.problema, observacao: a.observacao, campo, tirada_em: a.tirada_em,
+      vista: a.vista || null, pos_x: a.pos_x ?? null, pos_y: a.pos_y ?? null,
+    });
   });
   form.append('dados', JSON.stringify(dados));
   return form;

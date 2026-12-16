@@ -62,7 +62,7 @@ function carregarImagem(arquivo) {
 
 // Câmeras de 48 a 108 MP geram fotos que, abertas no tamanho cheio, podem esgotar a memória do
 // WebView em aparelhos de entrada. Por isso a foto é decodificada já no tamanho final.
-async function abrirReduzida(arquivo, maxLado) {
+export async function abrirReduzida(arquivo, maxLado) {
   const ref = await carregarImagem(arquivo);
   const w0 = ref.naturalWidth, h0 = ref.naturalHeight;
   const escala = Math.min(1, maxLado / Math.max(w0, h0));
@@ -206,7 +206,7 @@ export const PECAS = ['Para-choque dianteiro', 'Para-choque traseiro', 'Farol es
   'Para-lama direito', 'Tampa traseira', 'Vidro traseiro', 'Pneu dianteiro esquerdo', 'Pneu dianteiro direito',
   'Pneu traseiro esquerdo', 'Pneu traseiro direito', 'Estepe', 'Tanque de combustível', 'Chassi', 'Carroceria', 'Baú',
   'Lona', 'Interior / bancos', 'Painel', 'Outra peça'];
-export const PROBLEMAS = ['Amassado', 'Riscado', 'Quebrado', 'Trincado', 'Peça ausente', 'Desgaste', 'Vazamento', 'Outro'];
+export const PROBLEMAS = ['Amassado', 'Quebrado', 'Riscado', 'Trincado', 'Peça ausente', 'Desgaste', 'Vazamento', 'Outro'];
 export const TIPOS = ['Carro/Utilitário', 'Caminhão', 'Cavalo mecânico', 'Carreta/Implemento', 'Moto'];
 export const FOTOS = [
   ['placa', 'Foto da placa', 'Enquadre a placa inteira'],

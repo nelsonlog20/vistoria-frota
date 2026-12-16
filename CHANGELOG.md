@@ -1,5 +1,38 @@
 # Histórico de versões
 
+## 1.2.0 — leitura da placa por foto e avarias no desenho do veículo
+
+**Migração nova:** `002_avarias_no_desenho.sql` (colunas `vista`, `pos_x` e `pos_y` em `avarias`). Roda sozinha ao **Atualizar**; avarias antigas continuam aparecendo na lista, sem marcador.
+
+### Etapa 1 — identificação
+- **Removido o campo Unidade / filial.** A unidade da vistoria passa a vir do cadastro do veículo; se o veículo não tiver unidade, vale a do usuário.
+- **Botão "Fotografar e ler a placa".** O celular lê a placa da foto (OCR) e preenche o campo para o vistoriador conferir. A leitura testa a foto em três tamanhos, corrige trocas comuns pela posição na placa (O/0, I/1, B/8, S/5…) e prefere uma placa que exista no cadastro (nova rota `GET /api/veiculos/placas`, para todos os perfis). A foto já conta como "Foto da placa" da etapa 3.
+- O leitor (Tesseract 7, ≈ 7 MB) é copiado no build para `/ocr/` e servido pelo próprio sistema, sem CDN; o navegador guarda os arquivos depois da primeira leitura. A política de segurança da página passou a permitir WebAssembly (`script-src 'self' 'wasm-unsafe-eval'`). Os pacotes do leitor são só de build: a imagem final não fica maior.
+
+### Etapa 4 — avarias
+- **Desenho clicável** do cavalo mecânico e da carreta, em quatro vistas (lado esquerdo, lado direito, frente, traseira), conforme o tipo escolhido na etapa 2. Ao tocar numa peça, abre a janela com a peça já preenchida: o vistoriador escolhe o problema (Amassado, Quebrado e Riscado em destaque; Trincado, Peça ausente, Desgaste, Vazamento e Outro) e tira a foto, que continua obrigatória.
+- Marcadores numerados no desenho (vermelho = avaria nova; cinza com letra = já registrada) e peças com avaria destacadas. No celular, as vistas laterais ficam maiores, com rolagem lateral.
+- Avaria confirmada como "continua" herda a vista e o ponto da primeira marcação.
+- Outros tipos de veículo continuam com a lista de peças; nos desenhos também há "Registrar avaria sem marcar no desenho".
+- **Detalhe da vistoria** mostra os desenhos com os marcadores, com a mesma numeração da lista; o **PDF** informa a vista em que cada avaria foi marcada.
+- As avarias passam a ser gravadas com hora própria (`clock_timestamp()`), mantendo a ordem de registro.
+
+### Arquivos alterados
+
+| Arquivo | Mudança |
+|---|---|
+| `migrations/002_avarias_no_desenho.sql` | Novo: vista e ponto da avaria |
+| `web/src/ocr.js`, `scripts/copiar-ocr.js` | Novos: leitor de placas e cópia dos arquivos no build |
+| `web/src/diagramas.js` | Novo: desenhos, vistas e marcadores |
+| `web/src/views/nova.js` | Etapa 1 sem unidade e com leitura da placa; etapa 4 com desenho |
+| `web/src/views/historico.js` | Desenhos com marcadores no detalhe |
+| `web/src/util.js` | `abrirReduzida()` exportada; ordem dos problemas |
+| `web/src/local.js` | Envia vista e ponto de cada avaria |
+| `server/routes/vistorias.js`, `server/routes/veiculos.js` | Grava e devolve vista e ponto; rota de placas |
+| `server/index.js` | WebAssembly na política de segurança; cache de `/ocr/` |
+| `server/pdf.js` | Vista da avaria no relatório |
+| `package.json` | Versão 1.2.0; `tesseract.js` e `@tesseract.js-data/eng` (build); build copia o leitor |
+
 ## 1.1.0 — uso em WebView Android, segurança e banco do portal
 
 Versão compatível com a 1.0.0: **sem migração nova de banco**. Instalação que já usa `DATABASE_URL` continua funcionando; basta **Atualizar** a solução. Instalação nova pelo assistente: marque **usar o banco do servidor**.

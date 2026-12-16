@@ -2,6 +2,12 @@ import PDFDocument from 'pdfkit';
 import { caminhoSeguro, dataHora } from './util.js';
 
 const NOMES_FOTO = { placa: 'Placa', hodometro: 'Hodômetro', frente: 'Frente em 45°', traseira: 'Traseira em 45°' };
+const VISTAS = {
+  'cavalo-esquerdo': 'Cavalo mecânico — lado esquerdo', 'cavalo-direito': 'Cavalo mecânico — lado direito',
+  'cavalo-frente': 'Cavalo mecânico — frente', 'cavalo-traseira': 'Cavalo mecânico — traseira',
+  'carreta-esquerdo': 'Carreta — lado esquerdo', 'carreta-direito': 'Carreta — lado direito',
+  'carreta-frente': 'Carreta — frente', 'carreta-traseira': 'Carreta — traseira',
+};
 const AZUL = '#10263d';
 const CINZA = '#68798a';
 
@@ -70,6 +76,7 @@ export function gerarPdf(v, saida) {
     if (a.situacao === 'existente' && a.registrada_em) {
       doc.fillColor(CINZA).text(`Registrada pela primeira vez em ${dataHora(a.registrada_em)} por ${a.registrada_por}`).fillColor('#000000');
     }
+    if (a.vista && VISTAS[a.vista]) doc.fillColor(CINZA).text(`Marcada no desenho: ${VISTAS[a.vista]}`).fillColor('#000000');
     if (a.observacao) doc.text(`Observações: ${a.observacao}`, { width: largura });
     if (a.foto_caminho) imagem(a.foto_caminho, 220, 140);
     doc.moveDown(0.5);

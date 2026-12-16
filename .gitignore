@@ -9,3 +9,4 @@ uploads
 *.xls
 *.sql.gz
 *.dump
+web/public/ocr/

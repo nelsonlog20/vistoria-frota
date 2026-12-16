@@ -6,7 +6,9 @@ Feito no padrão do Portal de Soluções LOG20: Node.js 22 + Express, PostgreSQL
 
 ## Funcionalidades
 
-- **Nova vistoria em 4 etapas** (pensada para celular): placa → dados do veículo e hodômetro → 4 fotos obrigatórias (placa, hodômetro, frente 45°, traseira 45°) → avarias.
+- **Nova vistoria em 4 etapas** (pensada para celular): placa → dados do veículo e hodômetro → 4 fotos obrigatórias (placa, hodômetro, frente 45°, traseira 45°) → avarias. A unidade da vistoria vem do cadastro do veículo (ou do usuário), sem campo para digitar.
+- **Leitura da placa por foto:** na etapa 1, o vistoriador fotografa a placa e o próprio celular lê os caracteres (Tesseract, OCR em WebAssembly). A leitura corrige confusões comuns pela posição (O/0, I/1, B/8…) e é confirmada pelas placas do cadastro. A placa lida aparece no campo para conferir, e a foto já vale como "Foto da placa" da etapa 3. Os arquivos do leitor (≈ 7 MB) são servidos pelo próprio sistema em `/ocr/`, baixados só na primeira leitura e guardados no aparelho; sem eles (ou sem leitura), a placa é digitada.
+- **Avarias no desenho do veículo:** para **Cavalo mecânico** e **Carreta/Implemento** (tipo escolhido na etapa 2), a etapa 4 mostra o desenho do veículo em quatro vistas (lado esquerdo, lado direito, frente, traseira). O vistoriador toca na parte danificada; abre uma janela com a peça já preenchida para escolher o problema (amassado, quebrado, riscado, trincado…) e tirar a foto. Cada avaria vira um marcador numerado no desenho, que aparece também no detalhe da vistoria e na próxima vistoria do veículo (marcador cinza, para conferir). Nos demais tipos, a avaria é registrada pela lista de peças.
 - **Avarias novas × já existentes:** ao abrir a vistoria, o sistema mostra as avarias registradas na vistoria anterior do veículo. O vistoriador marca se cada uma **continua** ou **foi reparada** e registra só o que é novo, sempre com foto. Cada avaria guarda quem a registrou primeiro.
 - **Fotos tiradas pela câmera do aparelho** (`<input capture>`), que **funciona sem HTTPS**. Antes do envio, o celular reduz cada foto para no máximo 1600 px (cerca de 300 KB) e grava a data e a hora na imagem.
 - **Sem perda de dados no pátio:** o rascunho fica guardado no aparelho (IndexedDB) a cada passo. Se a conexão cair na hora de salvar, a vistoria entra numa fila local e é enviada sozinha quando a internet volta. Os reenvios não duplicam a vistoria.
@@ -100,6 +102,9 @@ server/auth.js         Login próprio, perfis, primeiro administrador
 server/origem.js       Recusa POST/PUT/DELETE vindos de outra origem (outros sistemas do portal)
 server/routes/*.js     Veículos, vistorias/fotos, usuários
 server/pdf.js          Relatório PDF (pdfkit)
+web/src/ocr.js         Leitura da placa por foto (Tesseract, no aparelho)
+web/src/diagramas.js   Desenhos clicáveis do cavalo mecânico e da carreta (vistas, peças, marcadores)
+scripts/copiar-ocr.js  Copia o leitor de placas para web/public/ocr antes do build
 migrations/*.sql       Estrutura do banco (aplicada na inicialização)
 scripts/migrate.js     Aplica as migrações (idempotente)
 web/                   Frontend (Vite, JavaScript puro), compilado para dist/

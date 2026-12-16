@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { acharVista, svgVista, legendaDiagrama } from '../diagramas.js';
 import { pode, ir } from '../estado.js';
 import { html, render, $, avisar, dataHora, km, formatarPlaca, abrirModal, confirmar } from '../util.js';
 
@@ -48,11 +49,17 @@ export async function telaDetalhe(el, id) {
   const v = await api(`/vistorias/${id}`);
   const novas = v.avarias.filter(a => a.situacao === 'nova');
   const existentes = v.avarias.filter(a => a.situacao === 'existente');
+  // Números das novas (1, 2…) e letras das já existentes (A, B…), iguais no desenho e na lista
+  const marca = new Map();
+  novas.forEach((a, i) => marca.set(a.id, { n: i + 1, tipo: 'nova' }));
+  existentes.forEach((a, i) => marca.set(a.id, { n: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] || '•', tipo: 'existente' }));
+  const vistas = [...new Set(v.avarias.filter(a => a.vista && a.pos_x != null && acharVista(a.vista)).map(a => a.vista))].map(acharVista);
   const itemAvaria = a => html`
     <div class="damage-item">
+      <span class="num ${marca.get(a.id).tipo === 'existente' ? 'existente' : ''}">${marca.get(a.id).n}</span>
       ${a.foto_id ? html`<img src="/api/fotos/${a.foto_id}" data-ampliar="${a.peca} — ${a.problema}" alt="">` : html`<span class="thumb-vazio">—</span>`}
       <div><b>${a.peca} — ${a.problema}</b>
-        <small>${a.observacao || 'Sem observações'}</small>
+        <small>${a.vista && acharVista(a.vista) ? `${acharVista(a.vista).nome} · ` : ''}${a.observacao || 'Sem observações'}</small>
         ${a.situacao === 'existente' && a.registrada_em ? html`<small>Primeiro registro: ${a.origem_vistoria_id ? html`<a href="#/vistoria/${a.origem_vistoria_id}">${dataHora(a.registrada_em)}</a>` : dataHora(a.registrada_em)} por ${a.registrada_por}</small>` : ''}
       </div>
     </div>`;
@@ -77,6 +84,10 @@ export async function telaDetalhe(el, id) {
     <article class="panel"><h2>Fotografias</h2>
       <div class="galeria">${v.fotos.map(f => html`<figure><img src="/api/fotos/${f.id}" data-ampliar="${NOMES_FOTO[f.categoria]}" alt="${NOMES_FOTO[f.categoria]}" loading="lazy"><figcaption>${NOMES_FOTO[f.categoria]}</figcaption></figure>`)}</div>
     </article>
+    ${vistas.length ? html`<article class="panel"><h2>Avarias no desenho</h2>
+      <div class="galeria-vistas">${vistas.map(vi => html`<figure><figcaption>${vi.nome}</figcaption><div class="diagrama">${svgVista(vi,
+        v.avarias.filter(a => a.vista === vi.id && a.pos_x != null).map(a => ({ x: a.pos_x, y: a.pos_y, ...marca.get(a.id) })), { clicavel: false })}</div></figure>`)}</div>
+      ${legendaDiagrama()}</article>` : ''}
     <article class="panel"><h2>Avarias novas (${novas.length})</h2>
       <div class="damage-list">${novas.length ? novas.map(itemAvaria) : html`<p class="empty">Nenhuma avaria nova nesta vistoria.</p>`}</div>
     </article>

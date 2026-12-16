@@ -23,6 +23,14 @@ const upload = multer({
   fileFilter: (_req, file, cb) => cb(null, Boolean(MIMES[file.mimetype])),
 });
 
+// Vista e ponto do desenho: só aceitos juntos e dentro de limites razoáveis
+function posicao(a) {
+  const vista = typeof a.vista === 'string' && /^[a-z0-9-]{1,40}$/.test(a.vista) ? a.vista : null;
+  const x = Number(a.pos_x), y = Number(a.pos_y);
+  if (!vista || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 2000 || y > 2000) return { vista: null, x: null, y: null };
+  return { vista, x, y };
+}
+
 const uuidOk = s => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 const dataOk = s => (s && !Number.isNaN(Date.parse(s)) ? new Date(s) : null);
 
@@ -102,21 +110,26 @@ rotasVistorias.post('/', upload.any(), async (req, res, next) => {
         for (const a of avarias) {
           let fotoId = null;
           let origem = null;
+          // Ponto marcado no desenho do veículo (opcional)
+          let local = posicao(a);
           if (a.situacao === 'existente') {
             const o = await c.query(
-              `SELECT a.id, a.foto_id FROM avarias a JOIN vistorias v ON v.id = a.vistoria_id
+              `SELECT a.id, a.foto_id, a.vista, a.pos_x, a.pos_y FROM avarias a JOIN vistorias v ON v.id = a.vistoria_id
                 WHERE a.id = $1 AND v.placa = $2`,
               [a.origem_id, placa],
             );
             if (!o.rowCount) throw Object.assign(new Error('Avaria anterior não encontrada para este veículo.'), { status: 400 });
             origem = o.rows[0].id;
             fotoId = o.rows[0].foto_id;
+            local = { vista: o.rows[0].vista, x: o.rows[0].pos_x, y: o.rows[0].pos_y };
           }
           if (arquivos.has(a.campo)) fotoId = await inserirFoto(arquivos.get(a.campo), 'avaria', a.tirada_em);
           await c.query(
-            `INSERT INTO avarias (vistoria_id, peca, problema, observacao, situacao, origem_id, foto_id)
-             VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-            [vid, texto(a.peca, 80), texto(a.problema, 80), texto(a.observacao, 1000), a.situacao, origem, fotoId],
+            // clock_timestamp(): cada avaria com hora própria, para manter a ordem de registro (numeração 1, 2, 3…)
+            `INSERT INTO avarias (vistoria_id, peca, problema, observacao, situacao, origem_id, foto_id, vista, pos_x, pos_y, criado_em)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, clock_timestamp())`,
+            [vid, texto(a.peca, 80), texto(a.problema, 80), texto(a.observacao, 1000), a.situacao, origem, fotoId,
+             local.vista, local.x, local.y],
           );
         }
         return vid;
@@ -182,6 +195,7 @@ export async function carregarVistoria(id, usuario) {
   );
   const avarias = await query(
     `SELECT a.id, a.peca, a.problema, a.observacao, a.situacao, a.foto_id, f.caminho AS foto_caminho,
+            a.vista, a.pos_x, a.pos_y,
             o_v.id AS origem_vistoria_id, o_v.concluida_em AS registrada_em, o_u.nome AS registrada_por
        FROM avarias a
        LEFT JOIN fotos f ON f.id = a.foto_id
